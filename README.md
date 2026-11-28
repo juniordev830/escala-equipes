@@ -1,5 +1,7 @@
 # Escala Equipes
 
+**Navegação** · [Funcionalidades adicionadas](#funcionalidades-adicionadas) · [Instalar e testar](#instalar-e-testar) · [Exemplo no terminal](#exemplo-no-terminal) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, distribuição de vagas e controle de horas. A API original `Turno` e `detectar_conflitos` permanece intacta.
 
 ## Funcionalidades adicionadas
@@ -87,3 +89,9 @@ A simulação aplica as mesmas regras de habilidade, disponibilidade, conflitos 
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) contém testes de regressão, pontos críticos e critérios para revisar a próxima alteração.
 \nA API antiga `Turno` também valida nomes, tipos de datas e consistência de fuso horário entre início e fim; a detecção de conflitos rejeita coleções contendo objetos que não sejam turnos.\n
 A comparação de dois turnos exige que ambos usem o mesmo padrão de fuso (ambos com ou ambos sem informação de fuso). Misturar horários com e sem fuso produz erro de validação, não uma exceção inesperada de comparação.
+
+## Código e roteiro de estudo
+
+Como faria um teste distinguir falta de pessoal habilitado de conflito de agenda? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).
