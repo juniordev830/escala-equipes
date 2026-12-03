@@ -135,3 +135,34 @@ def test_cli_member_week_filter_and_mutually_exclusive_options(tmp_path):
     assert both.returncode == 2
     assert "not allowed with argument" in both.stderr
     assert storage.read_bytes() == before
+
+
+def test_lista_filtra_dia_e_codigo_sem_mudar_o_arquivo(tmp_path):
+    storage = tmp_path / "lista.json"
+    assert cli(storage, "add-member", "Ana").returncode == 0
+    for code, day, start, end in [
+        ("triagem", "2026-11-09", "08:00", "09:00"),
+        ("suporte", "2026-11-09", "10:00", "11:00"),
+        ("plantao", "2026-11-10", "08:00", "09:00"),
+    ]:
+        inicio, fim = f"{day}T{start}", f"{day}T{end}"
+        assert cli(storage, "available", "Ana", inicio, fim).returncode == 0
+        assert cli(storage, "assign", code, inicio, fim).returncode == 0
+    original = storage.read_bytes()
+
+    diario = cli(storage, "list", "--day", "2026-11-09")
+    assert diario.returncode == 0, diario.stderr
+    assert "triagem |" in diario.stdout and "suporte |" in diario.stdout
+    assert "plantao |" not in diario.stdout
+
+    demanda = cli(storage, "list", "--day", "2026-11-09", "--code", " SUPORTE ")
+    assert demanda.returncode == 0, demanda.stderr
+    assert demanda.stdout.startswith("suporte | Ana |")
+    assert len(demanda.stdout.splitlines()) == 1
+
+    vazio = cli(storage, "list", "--day", "2026-11-10", "--code", "suporte")
+    assert vazio.returncode == 0
+    assert "Nenhuma alocação" in vazio.stdout
+    assert cli(storage, "list", "--day", "2026-02-30").returncode == 2
+    assert cli(storage, "list", "--code", "  ").returncode == 2
+    assert storage.read_bytes() == original

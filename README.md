@@ -37,12 +37,16 @@ python -m escala_equipes.cli available Ana 2026-11-09T08:00 2026-11-09T16:00
 python -m escala_equipes.cli available Bruno 2026-11-09T08:00 2026-11-09T16:00
 python -m escala_equipes.cli assign suporte-01 2026-11-09T09:00 2026-11-09T11:00 --slots 2 --skill qa
 python -m escala_equipes.cli list
+python -m escala_equipes.cli list --day 2026-11-09 --code suporte-01
 python -m escala_equipes.cli summary 2026-11-09
 python -m escala_equipes.cli member Ana --day 2026-11-09
 python -m escala_equipes.cli member Ana --week 2026-11-11
 python -m escala_equipes.cli member Ana
 python -m escala_equipes.cli cancel suporte-01
 ```
+
+Os filtros de `list` podem ser usados juntos ou separadamente. A busca
+pelo código ignora maiúsculas e minúsculas e não altera o arquivo de escala.
 
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
 
