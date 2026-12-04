@@ -48,6 +48,12 @@ python -m escala_equipes.cli cancel suporte-01
 Os filtros de `list` podem ser usados juntos ou separadamente. A busca
 pelo código ignora maiúsculas e minúsculas e não altera o arquivo de escala.
 
+Para passar a lista a outro programa, use
+`python -m escala_equipes.cli list --day 2026-11-09 --format json`.
+A saída é um array com `codigo`, `pessoa`, `inicio` e `fim` (datas ISO
+locais, sem fuso). Sem resultados, o JSON é `[]`. Sem `--format`, a lista
+continua em texto. Use dados fictícios quando for compartilhar exemplos.
+
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
 
 ## API Python

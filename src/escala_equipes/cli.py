@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date, datetime
+import json
 from pathlib import Path
 import sys
 
@@ -54,6 +55,8 @@ def parser() -> argparse.ArgumentParser:
     listing = actions.add_parser("list", help="mostrar escala e responsáveis")
     listing.add_argument("--day", help="filtrar por dia AAAA-MM-DD")
     listing.add_argument("--code", help="filtrar pelo código da demanda")
+    listing.add_argument("--format", choices=("text", "json"), default="text",
+                         help="formato da saída (padrão: text)")
 
     member_schedule = actions.add_parser("member", help="consultar escala de um colaborador")
     member_schedule.add_argument("name")
@@ -113,6 +116,13 @@ def run(argv: list[str] | None = None) -> int:
         elif args.command == "list":
             dia = date.fromisoformat(args.day) if args.day is not None else None
             alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code)
+            if args.format == "json":
+                print(json.dumps([
+                    {"codigo": item.codigo, "pessoa": item.pessoa,
+                     "inicio": item.inicio.isoformat(), "fim": item.fim.isoformat()}
+                    for item in alocacoes
+                ], ensure_ascii=False))
+                return 0
             if not alocacoes:
                 print("Nenhuma alocação encontrada.")
             for item in alocacoes:
