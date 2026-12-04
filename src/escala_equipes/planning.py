@@ -232,6 +232,19 @@ class Escalador:
         ]
         return removidas
 
+    def consultar_alocacoes(
+        self, *, dia: date | None = None, codigo: str | None = None,
+    ) -> tuple[Alocacao, ...]:
+        """Retorna um snapshot na ordem de alocação, sem alterar a escala."""
+        if dia is not None and (not isinstance(dia, date) or isinstance(dia, datetime)):
+            raise ValueError("dia inválido")
+        chave = _name(codigo, "código").casefold() if codigo is not None else None
+        return tuple(
+            item for item in self._alocacoes
+            if (dia is None or item.inicio.date() == dia)
+            and (chave is None or item.codigo.casefold() == chave)
+        )
+
     def agenda_membro(
         self, nome: str, dia: date | None = None, semana: date | None = None,
     ) -> tuple[Alocacao, ...]:

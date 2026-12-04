@@ -51,7 +51,9 @@ def parser() -> argparse.ArgumentParser:
     cancel = actions.add_parser("cancel", help="cancelar toda uma demanda")
     cancel.add_argument("code")
 
-    actions.add_parser("list", help="mostrar escala e responsáveis")
+    listing = actions.add_parser("list", help="mostrar escala e responsáveis")
+    listing.add_argument("--day", help="filtrar por dia AAAA-MM-DD")
+    listing.add_argument("--code", help="filtrar pelo código da demanda")
 
     member_schedule = actions.add_parser("member", help="consultar escala de um colaborador")
     member_schedule.add_argument("name")
@@ -109,9 +111,11 @@ def run(argv: list[str] | None = None) -> int:
             save_schedule(planner, args.file)
             print(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
         elif args.command == "list":
-            if not planner.alocacoes:
+            dia = date.fromisoformat(args.day) if args.day is not None else None
+            alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code)
+            if not alocacoes:
                 print("Nenhuma alocação encontrada.")
-            for item in planner.alocacoes:
+            for item in alocacoes:
                 print(
                     f"{item.codigo} | {item.pessoa} | "
                     f"{item.inicio.isoformat()} até {item.fim.isoformat()}"
