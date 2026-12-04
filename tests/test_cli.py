@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -166,3 +167,38 @@ def test_lista_filtra_dia_e_codigo_sem_mudar_o_arquivo(tmp_path):
     assert cli(storage, "list", "--day", "2026-02-30").returncode == 2
     assert cli(storage, "list", "--code", "  ").returncode == 2
     assert storage.read_bytes() == original
+
+
+def test_lista_json_filtrada_preserva_unicode_e_arquivo(tmp_path):
+    storage = tmp_path / "exportacao.json"
+    for code, person, day in [
+        ("plantão", "João", "2026-11-09"),
+        ("triagem", "Ana", "2026-11-10"),
+    ]:
+        start, end = f"{day}T08:00", f"{day}T09:00"
+        assert cli(storage, "add-member", person).returncode == 0
+        assert cli(storage, "available", person, start, end).returncode == 0
+        assert cli(storage, "assign", code, start, end).returncode == 0
+    before = storage.read_bytes()
+
+    result = cli(storage, "list", "--format", "json", "--day", "2026-11-09", "--code", "PLANTÃO")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == [
+        {"codigo": "plantão", "pessoa": "João",
+         "inicio": "2026-11-09T08:00:00", "fim": "2026-11-09T09:00:00"}
+    ]
+
+    empty = cli(storage, "list", "--format", "json", "--day", "2026-11-11")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == []
+    assert storage.read_bytes() == before
+
+
+def test_lista_texto_explicito_mantem_saida_padrao(tmp_path):
+    storage = tmp_path / "vazio.json"
+    default = cli(storage, "list")
+    explicit = cli(storage, "list", "--format", "text")
+    assert default.returncode == explicit.returncode == 0
+    assert explicit.stdout == default.stdout == "Nenhuma alocação encontrada.\n"
+    assert cli(storage, "list", "--format", "xml").returncode == 2
