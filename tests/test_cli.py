@@ -105,6 +105,13 @@ def test_cli_member_schedule_by_day_is_read_only(tmp_path):
     assert empty.returncode == 0 and "Alocações: 0" in empty.stdout
     assert cli(storage, "member", "Desconhecido").returncode == 2
     assert cli(storage, "member", "Ana", "--day", "2026-02-30").returncode == 2
+    for option in ("--day", "--week"):
+        invalid = cli(storage, "member", "Ana", option, "")
+        assert invalid.returncode == 2
+        assert invalid.stdout == ""
+        assert invalid.stderr.startswith("Erro:")
+    unfiltered = cli(storage, "member", "Ana")
+    assert unfiltered.returncode == 0 and "demanda-1" in unfiltered.stdout
     assert storage.read_bytes() == previous
 
 

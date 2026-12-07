@@ -131,8 +131,8 @@ def run(argv: list[str] | None = None) -> int:
                     f"{item.inicio.isoformat()} até {item.fim.isoformat()}"
                 )
         elif args.command == "member":
-            selected_day = date.fromisoformat(args.day) if args.day else None
-            selected_week = date.fromisoformat(args.week) if args.week else None
+            selected_day = date.fromisoformat(args.day) if args.day is not None else None
+            selected_week = date.fromisoformat(args.week) if args.week is not None else None
             allocations = planner.agenda_membro(args.name, selected_day, selected_week)
             hours = sum((a.fim - a.inicio).total_seconds() / 3600 for a in allocations)
             print(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
