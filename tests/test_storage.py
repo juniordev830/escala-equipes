@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 
+from escala_equipes.cli import run
 from escala_equipes.planning import Demanda, Disponibilidade, Escalador, Membro
 from escala_equipes.storage import load_schedule, save_schedule
 
@@ -103,4 +104,31 @@ def test_rejects_allocations_with_same_code_and_different_intervals(tmp_path):
     filename.write_bytes(original)
     with pytest.raises(ValueError, match="inválidos"):
         load_schedule(filename)
+    assert filename.read_bytes() == original
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1"])
+def test_schema_version_requires_an_integer(tmp_path, version):
+    filename = tmp_path / "schedule.json"
+    payload = {"schema_version": version, "members": [], "availability": [], "allocations": []}
+    filename.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="versão"):
+        load_schedule(filename)
+
+
+@pytest.mark.parametrize("skills", ["qa", {"qa": True}, None, [123]])
+def test_invalid_skills_do_not_get_rewritten_by_cli(tmp_path, capsys, skills):
+    filename = tmp_path / "schedule.json"
+    save_schedule(make_schedule(), filename)
+    data = json.loads(filename.read_bytes())
+    data["members"][1]["skills"] = skills
+    original = json.dumps(data).encode("utf-8")
+    filename.write_bytes(original)
+
+    with pytest.raises(ValueError, match="registros inválidos"):
+        load_schedule(filename)
+    assert run(["--file", str(filename), "add-member", "Carla"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "registros inválidos" in captured.err
     assert filename.read_bytes() == original

@@ -86,7 +86,8 @@ def load_schedule(path: Path | None = None) -> Escalador:
 
     if (
         not isinstance(data, dict)
-        or data.get("schema_version") != SCHEMA_VERSION
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != SCHEMA_VERSION
         or not all(isinstance(data.get(field), list) for field in (
             "members", "availability", "allocations"
         ))
@@ -97,9 +98,12 @@ def load_schedule(path: Path | None = None) -> Escalador:
     planner = Escalador()
     try:
         for item in data["members"]:
+            skills = item["skills"]
+            if not isinstance(skills, list):
+                raise ValueError("skills deve ser uma lista JSON")
             planner.adicionar_membro(Membro(
                 item["name"], item["weekly_hours"],
-                item["daily_hours"], tuple(item["skills"]),
+                item["daily_hours"], tuple(skills),
             ))
         for item in data["availability"]:
             planner.informar_disponibilidade(Disponibilidade(
