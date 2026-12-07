@@ -150,15 +150,29 @@ class Escalador:
                 semanais += duracao
         return diarios, semanais
 
+    def _cobre_disponibilidade(self, pessoa: str, demanda: Demanda) -> bool:
+        relevantes = sorted(
+            (
+                periodo for periodo in self._disponibilidades
+                if periodo.pessoa.casefold() == pessoa
+                and periodo.fim > demanda.inicio and periodo.inicio < demanda.fim
+            ),
+            key=lambda periodo: periodo.inicio,
+        )
+        fim_coberto = demanda.inicio
+        for periodo in relevantes:
+            if periodo.inicio > fim_coberto:
+                break
+            fim_coberto = max(fim_coberto, periodo.fim)
+            if fim_coberto >= demanda.fim:
+                return True
+        return False
+
     def _pode_alocar(self, membro: Membro, demanda: Demanda) -> bool:
         key = membro.nome.casefold()
         if demanda.habilidade and demanda.habilidade not in membro.habilidades:
             return False
-        if not any(
-            p.pessoa.casefold() == key and
-            p.inicio <= demanda.inicio and demanda.fim <= p.fim
-            for p in self._disponibilidades
-        ):
+        if not self._cobre_disponibilidade(key, demanda):
             return False
         if any(
             a.pessoa.casefold() == key and
