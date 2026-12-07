@@ -209,3 +209,53 @@ def test_lista_texto_explicito_mantem_saida_padrao(tmp_path):
     assert default.returncode == explicit.returncode == 0
     assert explicit.stdout == default.stdout == "Nenhuma alocação encontrada.\n"
     assert cli(storage, "list", "--format", "xml").returncode == 2
+
+
+def test_disponibilidade_contigua_permite_simular_salvar_e_reabrir(tmp_path):
+    storage = tmp_path / "escala.json"
+    assert cli(storage, "add-member", "Pessoa Alfa", "--skills", "teste").returncode == 0
+    # Três períodos fora de ordem; a demanda usa só parte dos extremos.
+    for start, end in (("12:00", "14:00"), ("08:00", "10:00"), ("10:00", "12:00")):
+        result = cli(storage, "available", "pessoa alfa",
+                     f"2026-11-09T{start}", f"2026-11-09T{end}")
+        assert result.returncode == 0, result.stderr
+    original = storage.read_bytes()
+    comando = (
+        "assign", "turno-teste", "2026-11-09T09:00", "2026-11-09T13:00",
+        "--skill", "teste",
+    )
+    simulacao = cli(storage, *comando, "--dry-run")
+    assert simulacao.returncode == 0, simulacao.stderr
+    assert "Pessoa Alfa" in simulacao.stdout
+    assert storage.read_bytes() == original
+
+    atribuicao = cli(storage, *comando)
+    assert atribuicao.returncode == 0, atribuicao.stderr
+    reaberto = cli(storage, "list", "--format", "json")
+    assert reaberto.returncode == 0, reaberto.stderr
+    assert json.loads(reaberto.stdout) == [{
+        "codigo": "turno-teste", "pessoa": "Pessoa Alfa",
+        "inicio": "2026-11-09T09:00:00", "fim": "2026-11-09T13:00:00",
+    }]
+    salvo = json.loads(storage.read_bytes())
+    assert salvo["availability"] == json.loads(original)["availability"]
+
+
+def test_disponibilidade_contigua_nao_cobre_lacuna_nem_combina_pessoas(tmp_path):
+    storage = tmp_path / "escala.json"
+    for nome, janelas in (
+        ("Pessoa Alfa", [("08:00", "10:00"), ("10:01", "12:00")]),
+        ("Pessoa Beta", [("10:00", "12:00")]),
+    ):
+        assert cli(storage, "add-member", nome).returncode == 0
+        for start, end in janelas:
+            result = cli(storage, "available", nome,
+                         f"2026-11-09T{start}", f"2026-11-09T{end}")
+            assert result.returncode == 0, result.stderr
+    original = storage.read_bytes()
+    for opcoes in ((), ("--dry-run",)):
+        negado = cli(storage, "assign", "turno-teste",
+                     "2026-11-09T09:00", "2026-11-09T11:00", *opcoes)
+        assert negado.returncode == 2
+        assert "não há pessoas disponíveis" in negado.stderr
+        assert storage.read_bytes() == original
