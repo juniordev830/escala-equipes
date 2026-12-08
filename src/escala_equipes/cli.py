@@ -12,9 +12,9 @@ from pathlib import Path
 import sys
 
 from .planning import (
-    Demanda, Disponibilidade, Membro, Escalador,
+    Demanda, Disponibilidade, Membro,
 )
-from .storage import load_schedule, save_schedule
+from .storage import load_schedule, update_schedule
 
 
 def parser() -> argparse.ArgumentParser:
@@ -78,42 +78,38 @@ def run(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        planner = load_schedule(args.file)
         if args.command == "add-member":
             skills = tuple(
                 skill.strip() for skill in args.skills.split(",") if skill.strip()
             )
-            planner.adicionar_membro(Membro(
-                args.name, args.week, args.day, skills,
-            ))
-            save_schedule(planner, args.file)
+            item = Membro(args.name, args.week, args.day, skills)
+            update_schedule(lambda planner: planner.adicionar_membro(item), args.file)
             print(f"Membro cadastrado: {args.name}")
         elif args.command == "available":
-            planner.informar_disponibilidade(Disponibilidade(
-                args.name, datetime.fromisoformat(args.start),
-                datetime.fromisoformat(args.end),
-            ))
-            save_schedule(planner, args.file)
+            item = Disponibilidade(
+                args.name, datetime.fromisoformat(args.start), datetime.fromisoformat(args.end),
+            )
+            update_schedule(lambda planner: planner.informar_disponibilidade(item), args.file)
             print(f"Disponibilidade registrada: {args.name}")
         elif args.command == "assign":
-            operation = planner.simular if args.dry_run else planner.alocar
-            chosen = operation(Demanda(
+            demand = Demanda(
                 args.code, datetime.fromisoformat(args.start),
                 datetime.fromisoformat(args.end),
                 args.slots, args.skill,
-            ))
+            )
             if args.dry_run:
+                chosen = load_schedule(args.file).simular(demand)
                 print("Simulação: nenhuma alocação foi salva.")
             else:
-                save_schedule(planner, args.file)
+                chosen = update_schedule(lambda planner: planner.alocar(demand), args.file)
             print(f"Demanda {args.code}: {len(chosen)} pessoa(s) alocada(s)")
             for item in chosen:
                 print(f"  {item.pessoa} | {item.inicio.isoformat()} | {item.fim.isoformat()}")
         elif args.command == "cancel":
-            amount = planner.cancelar(args.code)
-            save_schedule(planner, args.file)
+            amount = update_schedule(lambda planner: planner.cancelar(args.code), args.file)
             print(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
         elif args.command == "list":
+            planner = load_schedule(args.file)
             dia = date.fromisoformat(args.day) if args.day is not None else None
             alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code)
             if args.format == "json":
@@ -131,6 +127,7 @@ def run(argv: list[str] | None = None) -> int:
                     f"{item.inicio.isoformat()} até {item.fim.isoformat()}"
                 )
         elif args.command == "member":
+            planner = load_schedule(args.file)
             selected_day = date.fromisoformat(args.day) if args.day is not None else None
             selected_week = date.fromisoformat(args.week) if args.week is not None else None
             allocations = planner.agenda_membro(args.name, selected_day, selected_week)
@@ -139,6 +136,7 @@ def run(argv: list[str] | None = None) -> int:
             for item in allocations:
                 print(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
         elif args.command == "summary":
+            planner = load_schedule(args.file)
             report = planner.resumo(date.fromisoformat(args.day))
             for key in ("dia", "pessoas", "turnos", "horas", "conflitos"):
                 print(f"{key}: {report[key]}")

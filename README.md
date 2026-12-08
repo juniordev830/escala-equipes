@@ -84,6 +84,14 @@ Este é um protótipo local de demonstração. O JSON não é criptografado, nã
 
 Ainda não definida.
 
+## Gravações simultâneas
+
+Os comandos de escrita da CLI usam uma trava por arquivo da escala. Se o
+catálogo estiver ocupado por mais de 10 segundos, tente novamente. O arquivo
+lateral de trava permanece no diretório; não o remova enquanto estiver usando
+a escala. Consultas e simulações não usam essa trava.
+Veja os [critérios da gravação concorrente](docs/specs/gravacao-concorrente.md).
+
 ## Simular uma alocação
 
 Use `assign --dry-run` para conferir a seleção antes de confirmar:
