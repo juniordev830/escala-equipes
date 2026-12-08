@@ -1,10 +1,15 @@
 """Local, versioned JSON snapshots for scheduling demo data."""
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+import errno
 import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+import time
+from typing import TypeVar
 
 from .planning import (
     Alocacao, Disponibilidade, Escalador, Membro,
@@ -119,3 +124,53 @@ def load_schedule(path: Path | None = None) -> Escalador:
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise ValueError("arquivo de escala contém registros inválidos") from error
     return planner
+
+
+_Result = TypeVar("_Result")
+
+
+@contextmanager
+def _writer_lock(target: Path) -> Iterator[None]:
+    # Keep the sidecar name stable for other processes already waiting on it.
+    lock_path = target.with_name(f".{target.name}.lock")
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(descriptor, "r+b") as stream:
+        if os.name == "nt":
+            import msvcrt
+
+            def acquire() -> None:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            def acquire() -> None:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        deadline = time.monotonic() + 10.0
+        while True:
+            try:
+                acquire()
+                break
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("escala ocupada; tente novamente") from error
+                time.sleep(min(0.05, remaining))
+        # Closing the descriptor releases the OS lock in both implementations.
+        yield
+
+
+def update_schedule(
+    change: Callable[[Escalador], _Result], path: Path | None = None,
+) -> _Result:
+    """Apply one local read/modify/write operation under the writer lock."""
+    requested = path if path is not None else default_path()
+    target = requested.parent.resolve() / requested.name
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with _writer_lock(target):
+        planner = load_schedule(target)
+        result = change(planner)
+        save_schedule(planner, target)
+        return result
