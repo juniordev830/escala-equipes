@@ -11,6 +11,8 @@ from typing import Iterable
 
 from .core import Turno, detectar_conflitos
 
+_MAX_VAGAS = 20
+
 
 def _name(value: str, label: str) -> str:
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80:
@@ -79,8 +81,8 @@ class Demanda:
     def __post_init__(self) -> None:
         object.__setattr__(self, "codigo", _name(self.codigo, "código"))
         _interval(self.inicio, self.fim)
-        if type(self.vagas) is not int or not 1 <= self.vagas <= 20:
-            raise ValueError("vagas devem estar entre 1 e 20")
+        if type(self.vagas) is not int or not 1 <= self.vagas <= _MAX_VAGAS:
+            raise ValueError(f"vagas devem estar entre 1 e {_MAX_VAGAS}")
         if self.habilidade:
             object.__setattr__(self, "habilidade", _name(self.habilidade, "habilidade").casefold())
 
@@ -217,19 +219,18 @@ class Escalador:
         """Validate one saved allocation and append it without recomputing staffing."""
         if not isinstance(alocacao, Alocacao):
             raise ValueError("alocação inválida")
-        _interval(alocacao.inicio, alocacao.fim)
+        demanda = Demanda(alocacao.codigo, alocacao.inicio, alocacao.fim)
         membro = self._membros.get(alocacao.pessoa.casefold())
         if membro is None:
             raise ValueError("alocação contém pessoa desconhecida")
-        if any(a.codigo.casefold() == alocacao.codigo.casefold() and
-               a.pessoa.casefold() == alocacao.pessoa.casefold()
-               for a in self._alocacoes):
+        codigo = demanda.codigo.casefold()
+        grupo = [a for a in self._alocacoes if a.codigo.casefold() == codigo]
+        if any(a.pessoa.casefold() == membro.nome.casefold() for a in grupo):
             raise ValueError("alocação duplicada")
-        if any(a.codigo.casefold() == alocacao.codigo.casefold() and
-               (a.inicio != alocacao.inicio or a.fim != alocacao.fim)
-               for a in self._alocacoes):
+        if any(a.inicio != demanda.inicio or a.fim != demanda.fim for a in grupo):
             raise ValueError("alocações da mesma demanda devem ter horários iguais")
-        demanda = Demanda(alocacao.codigo, alocacao.inicio, alocacao.fim)
+        if len(grupo) >= _MAX_VAGAS:
+            raise ValueError(f"demanda salva excede {_MAX_VAGAS} vagas")
         if not self._pode_alocar(membro, demanda):
             raise ValueError("alocação salva viola horários ou limites")
         self._alocacoes.append(Alocacao(
