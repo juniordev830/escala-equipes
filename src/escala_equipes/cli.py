@@ -53,7 +53,10 @@ def parser() -> argparse.ArgumentParser:
     cancel.add_argument("code")
 
     listing = actions.add_parser("list", help="mostrar escala e responsáveis")
-    listing.add_argument("--day", help="filtrar por dia AAAA-MM-DD")
+    list_period = listing.add_mutually_exclusive_group()
+    list_period.add_argument("--day", help="filtrar por dia AAAA-MM-DD")
+    list_period.add_argument("--week",
+                             help="filtrar pela semana ISO que contém AAAA-MM-DD")
     listing.add_argument("--code", help="filtrar pelo código da demanda")
     listing.add_argument("--format", choices=("text", "json"), default="text",
                          help="formato da saída (padrão: text)")
@@ -111,7 +114,8 @@ def run(argv: list[str] | None = None) -> int:
         elif args.command == "list":
             planner = load_schedule(args.file)
             dia = date.fromisoformat(args.day) if args.day is not None else None
-            alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code)
+            semana = date.fromisoformat(args.week) if args.week is not None else None
+            alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code, semana=semana)
             if args.format == "json":
                 print(json.dumps([
                     {"codigo": item.codigo, "pessoa": item.pessoa,

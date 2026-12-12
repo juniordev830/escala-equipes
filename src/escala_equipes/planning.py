@@ -249,14 +249,22 @@ class Escalador:
 
     def consultar_alocacoes(
         self, *, dia: date | None = None, codigo: str | None = None,
+        semana: date | None = None,
     ) -> tuple[Alocacao, ...]:
         """Retorna um snapshot na ordem de alocação, sem alterar a escala."""
         if dia is not None and (not isinstance(dia, date) or isinstance(dia, datetime)):
             raise ValueError("dia inválido")
+        if semana is not None and (not isinstance(semana, date) or isinstance(semana, datetime)):
+            raise ValueError("semana inválida")
+        if dia is not None and semana is not None:
+            raise ValueError("informe dia ou semana, não ambos")
         chave = _name(codigo, "código").casefold() if codigo is not None else None
+        # ISO: segunda a domingo; ano da semana pode diferir do ano civil.
+        semana_iso = semana.isocalendar()[:2] if semana is not None else None
         return tuple(
             item for item in self._alocacoes
             if (dia is None or item.inicio.date() == dia)
+            and (semana_iso is None or item.inicio.date().isocalendar()[:2] == semana_iso)
             and (chave is None or item.codigo.casefold() == chave)
         )
 

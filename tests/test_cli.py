@@ -259,3 +259,42 @@ def test_disponibilidade_contigua_nao_cobre_lacuna_nem_combina_pessoas(tmp_path)
         assert negado.returncode == 2
         assert "não há pessoas disponíveis" in negado.stderr
         assert storage.read_bytes() == original
+
+
+def test_lista_semanal_na_virada_do_ano_combina_codigo_e_json(tmp_path):
+    storage = tmp_path / "semana.json"
+    for code, person, day in [
+        ("anterior", "Ana", "2026-12-27"),
+        ("segunda", "Ana", "2026-12-28"),
+        ("domingo", "Bruno", "2027-01-03"),
+        ("seguinte", "Bruno", "2027-01-04"),
+    ]:
+        if day in ("2026-12-27", "2027-01-03"):
+            assert cli(storage, "add-member", person).returncode == 0
+        start, end = f"{day}T08:00", f"{day}T09:00"
+        assert cli(storage, "available", person, start, end).returncode == 0
+        assert cli(storage, "assign", code, start, end).returncode == 0
+    before = storage.read_bytes()
+
+    listing = cli(storage, "list", "--week", "2027-01-01")
+    assert listing.returncode == 0, listing.stderr
+    assert [line.split(" | ")[:2] for line in listing.stdout.splitlines()] == [
+        ["segunda", "Ana"], ["domingo", "Bruno"],
+    ]
+    by_code = cli(storage, "list", "--week", "2027-01-01",
+                  "--code", " DOMINGO ", "--format", "json")
+    assert by_code.returncode == 0, by_code.stderr
+    assert json.loads(by_code.stdout) == [
+        {"codigo": "domingo", "pessoa": "Bruno",
+         "inicio": "2027-01-03T08:00:00", "fim": "2027-01-03T09:00:00"},
+    ]
+    empty = cli(storage, "list", "--week", "2027-01-01",
+                "--code", "seguinte", "--format", "json")
+    assert empty.returncode == 0 and json.loads(empty.stdout) == []
+    for options in (
+        ("--week", "2027-02-30"),
+        ("--day", "2027-01-03", "--week", "2027-01-01"),
+    ):
+        invalid = cli(storage, "list", *options)
+        assert invalid.returncode == 2 and not invalid.stdout
+    assert storage.read_bytes() == before

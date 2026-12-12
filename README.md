@@ -45,8 +45,12 @@ python -m escala_equipes.cli member Ana
 python -m escala_equipes.cli cancel suporte-01
 ```
 
-Os filtros de `list` podem ser usados juntos ou separadamente. A busca
-pelo código ignora maiúsculas e minúsculas e não altera o arquivo de escala.
+Para consultar a equipe toda em uma semana, use
+`python -m escala_equipes.cli list --week 2027-01-01`. O filtro seleciona a
+semana ISO (segunda a domingo) que contém a data, mesmo na virada do ano.
+Use `--day` ou `--week`, não ambos; qualquer um pode ser combinado com
+`--code`, que ignora maiúsculas e minúsculas. A listagem não altera o
+arquivo de escala.
 
 Para passar a lista a outro programa, use
 `python -m escala_equipes.cli list --day 2026-11-09 --format json`.
