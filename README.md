@@ -70,6 +70,15 @@ decimais) e `conflitos` (contagem global da escala, como no resumo em texto).
 Não inclui nomes ou códigos de demandas e não modifica o arquivo de escala.
 Sem `--format`, o resumo permanece em texto.
 
+Para planejar a semana, use
+`python -m escala_equipes.cli summary-week 2027-01-01`.
+A saída é uma lista JSON com sete resumos diários de segunda a domingo,
+inclusive na virada de ano. Dias sem alocação contam zero pessoas, turnos
+e horas. Assim como no resumo diário, o campo `conflitos` indica o total
+detectado na escala, não apenas no dia. A consulta não inclui nomes nem
+códigos de demandas e não altera o arquivo. Use uma data em `AAAA-MM-DD`
+cuja semana completa caiba no calendário.
+
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
 
 ## API Python

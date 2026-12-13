@@ -98,6 +98,8 @@ def parser() -> argparse.ArgumentParser:
     summary.add_argument("day", help="AAAA-MM-DD")
     summary.add_argument("--format", choices=("text", "json"), default="text",
                          help="formato da saída (padrão: text)")
+    summary_week = actions.add_parser("summary-week", help="resumo em JSON dos sete dias da semana ISO")
+    summary_week.add_argument("day", help="AAAA-MM-DD")
     return root
 
 
@@ -180,6 +182,15 @@ def run(argv: list[str] | None = None) -> int:
                 return 0
             for key in ("dia", "pessoas", "turnos", "horas", "conflitos"):
                 _print_text(f"{key}: {report[key]}")
+        elif args.command == "summary-week":
+            selected_day = date.fromisoformat(args.day)
+            if selected_day.isoformat() != args.day:
+                raise ValueError("informe a data no formato AAAA-MM-DD")
+            monday = selected_day.toordinal() - selected_day.weekday()
+            if monday + 6 > date.max.toordinal():
+                raise ValueError("a semana ISO precisa ter sete datas válidas")
+            planner = load_schedule(args.file)
+            _print_json([planner.resumo(date.fromordinal(monday + offset)) for offset in range(7)])
         return 0
     except (ValueError, KeyError, OSError) as error:
         _print_text(f"Erro: {error}", error=True)
