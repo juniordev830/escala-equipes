@@ -298,3 +298,46 @@ def test_lista_semanal_na_virada_do_ano_combina_codigo_e_json(tmp_path):
         invalid = cli(storage, "list", *options)
         assert invalid.returncode == 2 and not invalid.stdout
     assert storage.read_bytes() == before
+
+
+def test_member_json_is_filtered_sorted_and_read_only(tmp_path):
+    storage = tmp_path / "agenda.json"
+    for person in ("João", "Eva"):
+        assert cli(storage, "add-member", person).returncode == 0
+    for code, person, day, start, end in (
+        ("tarde", "João", "2026-11-09", "14:00", "15:15"),
+        ("manhã", "João", "2026-11-09", "09:00", "09:30"),
+        ("outro", "Eva", "2026-11-09", "10:00", "12:00"),
+        ("seguinte", "João", "2026-11-16", "08:00", "09:00"),
+    ):
+        assert cli(storage, "available", person, f"{day}T{start}", f"{day}T{end}").returncode == 0
+        assigned = cli(storage, "assign", code, f"{day}T{start}", f"{day}T{end}")
+        assert assigned.returncode == 0, assigned.stderr
+    before = storage.read_bytes()
+
+    result = cli(storage, "member", "JOÃO", "--week", "2026-11-11", "--format", "json")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == {
+        "turnos": 2, "horas": 1.75,
+        "alocacoes": [
+            {"codigo": "manhã", "pessoa": "João", "inicio": "2026-11-09T09:00:00",
+             "fim": "2026-11-09T09:30:00"},
+            {"codigo": "tarde", "pessoa": "João", "inicio": "2026-11-09T14:00:00",
+             "fim": "2026-11-09T15:15:00"},
+        ],
+    }
+    assert "João" in result.stdout
+    empty = cli(storage, "member", "João", "--day", "2026-11-10", "--format", "json")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == {"turnos": 0, "horas": 0, "alocacoes": []}
+    unknown = cli(storage, "member", "Pessoa ausente", "--format", "json")
+    assert unknown.returncode == 2
+    assert not unknown.stdout and "pessoa não cadastrada" in unknown.stderr
+
+    default = cli(storage, "member", "João", "--day", "2026-11-09")
+    explicit = cli(storage, "member", "João", "--day", "2026-11-09", "--format", "text")
+    assert default.returncode == explicit.returncode == 0
+    assert default.stdout == explicit.stdout
+    assert default.stdout.startswith("Alocações: 2 | horas: 1.75\n")
+    assert storage.read_bytes() == before
