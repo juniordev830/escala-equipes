@@ -58,6 +58,11 @@ A saída é um array com `codigo`, `pessoa`, `inicio` e `fim` (datas ISO
 locais, sem fuso). Sem resultados, o JSON é `[]`. Sem `--format`, a lista
 continua em texto. Use dados fictícios quando for compartilhar exemplos.
 
+Em terminais que não conseguem exibir um caractere, mensagens de operações
+mostram uma sequência de escape em vez de falhar após gravar o arquivo.
+A saída JSON usa escapes válidos quando necessário e preserva os valores
+originais ao decodificar.
+
 Para exportar apenas os totais, use
 `python -m escala_equipes.cli summary 2026-11-09 --format json`.
 O JSON informa `dia`, `pessoas`, `turnos`, `horas` (com até duas casas

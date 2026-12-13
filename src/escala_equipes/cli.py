@@ -17,6 +17,23 @@ from .planning import (
 from .storage import load_schedule, update_schedule
 
 
+def _print_text(message: str, *, error: bool = False) -> None:
+    stream = sys.stderr if error else sys.stdout
+    if stream.encoding:
+        message = message.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
+    print(message, file=stream)
+
+
+def _print_json(payload: object) -> None:
+    message = json.dumps(payload, ensure_ascii=False)
+    if sys.stdout.encoding:
+        try:
+            message.encode(sys.stdout.encoding)
+        except UnicodeEncodeError:
+            # Text escapes such as \xNN are invalid in JSON.
+            message = json.dumps(payload, ensure_ascii=True)
+    print(message)
+
 
 def _allocation_data(item: Alocacao) -> dict[str, str]:
     return {"codigo": item.codigo, "pessoa": item.pessoa,
@@ -98,13 +115,13 @@ def run(argv: list[str] | None = None) -> int:
             )
             item = Membro(args.name, args.week, args.day, skills)
             update_schedule(lambda planner: planner.adicionar_membro(item), args.file)
-            print(f"Membro cadastrado: {args.name}")
+            _print_text(f"Membro cadastrado: {args.name}")
         elif args.command == "available":
             item = Disponibilidade(
                 args.name, datetime.fromisoformat(args.start), datetime.fromisoformat(args.end),
             )
             update_schedule(lambda planner: planner.informar_disponibilidade(item), args.file)
-            print(f"Disponibilidade registrada: {args.name}")
+            _print_text(f"Disponibilidade registrada: {args.name}")
         elif args.command == "assign":
             demand = Demanda(
                 args.code, datetime.fromisoformat(args.start),
@@ -113,29 +130,29 @@ def run(argv: list[str] | None = None) -> int:
             )
             if args.dry_run:
                 chosen = load_schedule(args.file).simular(demand)
-                print("Simulação: nenhuma alocação foi salva.")
+                _print_text("Simulação: nenhuma alocação foi salva.")
             else:
                 chosen = update_schedule(lambda planner: planner.alocar(demand), args.file)
-            print(f"Demanda {args.code}: {len(chosen)} pessoa(s) alocada(s)")
+            _print_text(f"Demanda {args.code}: {len(chosen)} pessoa(s) alocada(s)")
             for item in chosen:
-                print(f"  {item.pessoa} | {item.inicio.isoformat()} | {item.fim.isoformat()}")
+                _print_text(f"  {item.pessoa} | {item.inicio.isoformat()} | {item.fim.isoformat()}")
         elif args.command == "cancel":
             amount = update_schedule(lambda planner: planner.cancelar(args.code), args.file)
-            print(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
+            _print_text(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
         elif args.command == "list":
             planner = load_schedule(args.file)
             dia = date.fromisoformat(args.day) if args.day is not None else None
             semana = date.fromisoformat(args.week) if args.week is not None else None
             alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code, semana=semana)
             if args.format == "json":
-                print(json.dumps([
+                _print_json([
                     _allocation_data(item) for item in alocacoes
-                ], ensure_ascii=False))
+                ])
                 return 0
             if not alocacoes:
-                print("Nenhuma alocação encontrada.")
+                _print_text("Nenhuma alocação encontrada.")
             for item in alocacoes:
-                print(
+                _print_text(
                     f"{item.codigo} | {item.pessoa} | "
                     f"{item.inicio.isoformat()} até {item.fim.isoformat()}"
                 )
@@ -146,26 +163,26 @@ def run(argv: list[str] | None = None) -> int:
             allocations = planner.agenda_membro(args.name, selected_day, selected_week)
             hours = sum((a.fim - a.inicio).total_seconds() / 3600 for a in allocations)
             if args.format == "json":
-                print(json.dumps({
+                _print_json({
                     "turnos": len(allocations),
                     "horas": hours,
                     "alocacoes": [_allocation_data(item) for item in allocations],
-                }, ensure_ascii=False))
+                })
                 return 0
-            print(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
+            _print_text(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
             for item in allocations:
-                print(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
+                _print_text(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
         elif args.command == "summary":
             planner = load_schedule(args.file)
             report = planner.resumo(date.fromisoformat(args.day))
             if args.format == "json":
-                print(json.dumps(report, ensure_ascii=False))
+                _print_json(report)
                 return 0
             for key in ("dia", "pessoas", "turnos", "horas", "conflitos"):
-                print(f"{key}: {report[key]}")
+                _print_text(f"{key}: {report[key]}")
         return 0
     except (ValueError, KeyError, OSError) as error:
-        print(f"Erro: {error}", file=sys.stderr)
+        _print_text(f"Erro: {error}", error=True)
         return 2
 
 
