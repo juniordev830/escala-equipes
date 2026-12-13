@@ -80,6 +80,13 @@ print(atribuicoes)
 
 O comando `member NOME [--day AAAA-MM-DD | --week AAAA-MM-DD]` consulta somente as alocações daquele colaborador, ordenadas cronologicamente, com quantidade de turnos e horas. `--week` seleciona a semana ISO (segunda a domingo) que contém a data, inclusive nas viradas de ano; não pode ser combinado com `--day`. Nomes são comparados sem distinção de maiúsculas/minúsculas, e a consulta não altera o JSON local.
 
+Para usar a agenda individual em outro programa, acrescente `--format json`:
+`python -m escala_equipes.cli member Ana --week 2026-11-11 --format json`.
+O resultado contém `turnos` (quantidade), `horas` (número decimal, sem o
+arredondamento da saída em texto) e `alocacoes` (mesmos campos de `list --format
+json`, em ordem cronológica). Sem turnos para a pessoa cadastrada, os totais
+são zero e `alocacoes` é `[]`. Sem `--format`, a saída continua em texto.
+
 ## Segurança e privacidade
 
 Este é um protótipo local de demonstração. O JSON não é criptografado, não há autenticação, autorização, banco multiusuário ou mecanismos para sincronização simultânea. Não armazene dados pessoais de colaboradores em repositórios públicos.

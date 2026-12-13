@@ -12,9 +12,15 @@ from pathlib import Path
 import sys
 
 from .planning import (
-    Demanda, Disponibilidade, Membro,
+    Alocacao, Demanda, Disponibilidade, Membro,
 )
 from .storage import load_schedule, update_schedule
+
+
+
+def _allocation_data(item: Alocacao) -> dict[str, str]:
+    return {"codigo": item.codigo, "pessoa": item.pessoa,
+            "inicio": item.inicio.isoformat(), "fim": item.fim.isoformat()}
 
 
 def parser() -> argparse.ArgumentParser:
@@ -68,6 +74,9 @@ def parser() -> argparse.ArgumentParser:
     period.add_argument("--week", default=None,
                         help="filtrar pela semana ISO (segunda a domingo) que contém AAAA-MM-DD")
 
+    member_schedule.add_argument("--format", choices=("text", "json"), default="text",
+                                 help="formato da saída (padrão: text)")
+
     summary = actions.add_parser("summary", help="resumo de turnos do dia")
     summary.add_argument("day", help="AAAA-MM-DD")
     return root
@@ -118,9 +127,7 @@ def run(argv: list[str] | None = None) -> int:
             alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code, semana=semana)
             if args.format == "json":
                 print(json.dumps([
-                    {"codigo": item.codigo, "pessoa": item.pessoa,
-                     "inicio": item.inicio.isoformat(), "fim": item.fim.isoformat()}
-                    for item in alocacoes
+                    _allocation_data(item) for item in alocacoes
                 ], ensure_ascii=False))
                 return 0
             if not alocacoes:
@@ -136,6 +143,13 @@ def run(argv: list[str] | None = None) -> int:
             selected_week = date.fromisoformat(args.week) if args.week is not None else None
             allocations = planner.agenda_membro(args.name, selected_day, selected_week)
             hours = sum((a.fim - a.inicio).total_seconds() / 3600 for a in allocations)
+            if args.format == "json":
+                print(json.dumps({
+                    "turnos": len(allocations),
+                    "horas": hours,
+                    "alocacoes": [_allocation_data(item) for item in allocations],
+                }, ensure_ascii=False))
+                return 0
             print(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
             for item in allocations:
                 print(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
