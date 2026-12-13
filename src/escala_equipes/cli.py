@@ -79,6 +79,8 @@ def parser() -> argparse.ArgumentParser:
 
     summary = actions.add_parser("summary", help="resumo de turnos do dia")
     summary.add_argument("day", help="AAAA-MM-DD")
+    summary.add_argument("--format", choices=("text", "json"), default="text",
+                         help="formato da saída (padrão: text)")
     return root
 
 
@@ -156,6 +158,9 @@ def run(argv: list[str] | None = None) -> int:
         elif args.command == "summary":
             planner = load_schedule(args.file)
             report = planner.resumo(date.fromisoformat(args.day))
+            if args.format == "json":
+                print(json.dumps(report, ensure_ascii=False))
+                return 0
             for key in ("dia", "pessoas", "turnos", "horas", "conflitos"):
                 print(f"{key}: {report[key]}")
         return 0

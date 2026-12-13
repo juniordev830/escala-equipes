@@ -341,3 +341,33 @@ def test_member_json_is_filtered_sorted_and_read_only(tmp_path):
     assert default.stdout == explicit.stdout
     assert default.stdout.startswith("Alocações: 2 | horas: 1.75\n")
     assert storage.read_bytes() == before
+
+
+def test_daily_summary_json_is_read_only_and_aggregates_without_names(tmp_path):
+    storage = tmp_path / "staff-summary.json"
+    assert cli(storage, "add-member", "Pessoa Exemplo").returncode == 0
+    for day, end in (("2026-11-09", "09:15"), ("2026-11-10", "10:00")):
+        assert cli(storage, "available", "Pessoa Exemplo",
+                   f"{day}T08:00", f"{day}T12:00").returncode == 0
+        assert cli(storage, "assign", f"teste-{day}",
+                   f"{day}T08:00", f"{day}T{end}").returncode == 0
+
+    previous = storage.read_bytes()
+    result = cli(storage, "summary", "2026-11-09", "--format", "json")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == {
+        "dia": "2026-11-09", "pessoas": 1, "turnos": 1,
+        "horas": 1.25, "conflitos": 0,
+    }
+    empty = cli(storage, "summary", "2026-11-11", "--format", "json")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == {
+        "dia": "2026-11-11", "pessoas": 0, "turnos": 0,
+        "horas": 0, "conflitos": 0,
+    }
+    invalid = cli(storage, "summary", "2026-02-30", "--format", "json")
+    assert invalid.returncode == 2
+    assert invalid.stdout == ""
+    assert invalid.stderr.startswith("Erro:")
+    assert storage.read_bytes() == previous
