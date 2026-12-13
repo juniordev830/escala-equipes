@@ -58,6 +58,13 @@ A saída é um array com `codigo`, `pessoa`, `inicio` e `fim` (datas ISO
 locais, sem fuso). Sem resultados, o JSON é `[]`. Sem `--format`, a lista
 continua em texto. Use dados fictícios quando for compartilhar exemplos.
 
+Para exportar apenas os totais, use
+`python -m escala_equipes.cli summary 2026-11-09 --format json`.
+O JSON informa `dia`, `pessoas`, `turnos`, `horas` (com até duas casas
+decimais) e `conflitos` (contagem global da escala, como no resumo em texto).
+Não inclui nomes ou códigos de demandas e não modifica o arquivo de escala.
+Sem `--format`, o resumo permanece em texto.
+
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
 
 ## API Python
