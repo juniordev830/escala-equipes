@@ -371,3 +371,49 @@ def test_daily_summary_json_is_read_only_and_aggregates_without_names(tmp_path):
     assert invalid.stdout == ""
     assert invalid.stderr.startswith("Erro:")
     assert storage.read_bytes() == previous
+
+
+def test_weekly_summary_uses_monday_to_sunday_across_years_without_names(tmp_path):
+    storage = tmp_path / "staff-week-summary.json"
+    assert cli(storage, "add-member", "Pessoa Exemplo").returncode == 0
+    for day, end in (
+        ("2026-12-27", "09:00"),
+        ("2026-12-28", "09:15"),
+        ("2027-01-03", "10:00"),
+        ("2027-01-04", "11:00"),
+    ):
+        assert cli(storage, "available", "Pessoa Exemplo",
+                   f"{day}T08:00", f"{day}T12:00").returncode == 0
+        assert cli(storage, "assign", f"privado-{day}",
+                   f"{day}T08:00", f"{day}T{end}").returncode == 0
+    before = storage.read_bytes()
+
+    result = cli(storage, "summary-week", "2027-01-01")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == [
+        {"dia": day, "pessoas": int(bool(hours)), "turnos": int(bool(hours)),
+         "horas": hours, "conflitos": 0}
+        for day, hours in (
+            ("2026-12-28", 1.25), ("2026-12-29", 0), ("2026-12-30", 0),
+            ("2026-12-31", 0), ("2027-01-01", 0), ("2027-01-02", 0),
+            ("2027-01-03", 2),
+        )
+    ]
+    assert "Pessoa Exemplo" not in result.stdout and "privado-" not in result.stdout
+    assert storage.read_bytes() == before
+
+
+def test_weekly_summary_validates_entire_week_and_does_not_create_file(tmp_path):
+    storage = tmp_path / "missing.json"
+    for day in ("2027-02-30", "20270101", "2027-W01-1", "9999-12-31"):
+        invalid = cli(storage, "summary-week", day)
+        assert invalid.returncode == 2
+        assert invalid.stdout == "" and invalid.stderr.startswith("Erro:")
+    empty = cli(storage, "summary-week", "0001-01-01")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == [
+        {"dia": f"0001-01-0{day}", "pessoas": 0, "turnos": 0, "horas": 0, "conflitos": 0}
+        for day in range(1, 8)
+    ]
+    assert not storage.exists()
