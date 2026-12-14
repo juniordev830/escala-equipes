@@ -100,7 +100,17 @@ def parser() -> argparse.ArgumentParser:
                          help="formato da saída (padrão: text)")
     summary_week = actions.add_parser("summary-week", help="resumo em JSON dos sete dias da semana ISO")
     summary_week.add_argument("day", help="AAAA-MM-DD")
+    summary_range = actions.add_parser("summary-range", help="resumo em JSON de até 31 dias consecutivos")
+    summary_range.add_argument("start", help="dia inicial inclusive (AAAA-MM-DD)")
+    summary_range.add_argument("end", help="dia final inclusive (AAAA-MM-DD)")
     return root
+
+
+def _calendar_date(value: str) -> date:
+    parsed = date.fromisoformat(value)
+    if parsed.isoformat() != value:
+        raise ValueError("informe a data no formato AAAA-MM-DD")
+    return parsed
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -183,14 +193,19 @@ def run(argv: list[str] | None = None) -> int:
             for key in ("dia", "pessoas", "turnos", "horas", "conflitos"):
                 _print_text(f"{key}: {report[key]}")
         elif args.command == "summary-week":
-            selected_day = date.fromisoformat(args.day)
-            if selected_day.isoformat() != args.day:
-                raise ValueError("informe a data no formato AAAA-MM-DD")
+            selected_day = _calendar_date(args.day)
             monday = selected_day.toordinal() - selected_day.weekday()
             if monday + 6 > date.max.toordinal():
                 raise ValueError("a semana ISO precisa ter sete datas válidas")
             planner = load_schedule(args.file)
             _print_json([planner.resumo(date.fromordinal(monday + offset)) for offset in range(7)])
+        elif args.command == "summary-range":
+            start = _calendar_date(args.start).toordinal()
+            end = _calendar_date(args.end).toordinal()
+            if not 1 <= end - start + 1 <= 31:
+                raise ValueError("informe um período de 1 a 31 dias, em ordem cronológica")
+            planner = load_schedule(args.file)
+            _print_json([planner.resumo(date.fromordinal(day)) for day in range(start, end + 1)])
         return 0
     except (ValueError, KeyError, OSError) as error:
         _print_text(f"Erro: {error}", error=True)

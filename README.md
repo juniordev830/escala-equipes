@@ -79,6 +79,12 @@ detectado na escala, não apenas no dia. A consulta não inclui nomes nem
 códigos de demandas e não altera o arquivo. Use uma data em `AAAA-MM-DD`
 cuja semana completa caiba no calendário.
 
+Para outro período, use `python -m escala_equipes.cli summary-range 2026-12-28 2027-01-04`.
+O JSON traz uma linha lógica por dia (inclusive dias vazios), em ordem,
+com o mesmo formato do resumo semanal e sem nomes nem códigos de demandas.
+As datas são inclusivas e o período pode ter de 1 a 31 dias.
+
+
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
 
 ## API Python

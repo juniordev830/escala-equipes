@@ -417,3 +417,40 @@ def test_weekly_summary_validates_entire_week_and_does_not_create_file(tmp_path)
         for day in range(1, 8)
     ]
     assert not storage.exists()
+
+
+def test_summary_range_includes_boundaries_and_empty_days_without_names(tmp_path):
+    storage = tmp_path / "summary-range.json"
+    assert cli(storage, "add-member", "Pessoa Exemplo").returncode == 0
+    for day in ("2026-12-30", "2026-12-31", "2027-01-02", "2027-01-03"):
+        assert cli(storage, "available", "Pessoa Exemplo",
+                   f"{day}T08:00", f"{day}T12:00").returncode == 0
+        assert cli(storage, "assign", f"privado-{day}",
+                   f"{day}T08:00", f"{day}T09:30").returncode == 0
+    original = storage.read_bytes()
+    result = cli(storage, "summary-range", "2026-12-31", "2027-01-02")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == [
+        {"dia": day, "pessoas": count, "turnos": count,
+         "horas": hours, "conflitos": 0}
+        for day, count, hours in (("2026-12-31", 1, 1.5), ("2027-01-01", 0, 0), ("2027-01-02", 1, 1.5))
+    ]
+    assert "Pessoa Exemplo" not in result.stdout and "privado-" not in result.stdout
+    assert storage.read_bytes() == original
+
+
+def test_summary_range_validates_dates_and_31_day_limit(tmp_path):
+    storage = tmp_path / "missing.json"
+    for start, end in (("2027-02-30", "2027-03-04"), ("20270101", "2027-01-01"),
+                       ("2027-01-02", "2027-01-01"), ("2027-01-01", "2027-02-01")):
+        result = cli(storage, "summary-range", start, end)
+        assert result.returncode == 2
+        assert result.stdout == "" and result.stderr.startswith("Erro:")
+    full = cli(storage, "summary-range", "2027-01-01", "2027-01-31")
+    assert full.returncode == 0, full.stderr
+    assert len(json.loads(full.stdout)) == 31
+    single = cli(storage, "summary-range", "9999-12-31", "9999-12-31")
+    assert single.returncode == 0, single.stderr
+    assert [row["dia"] for row in json.loads(single.stdout)] == ["9999-12-31"]
+    assert not storage.exists()
