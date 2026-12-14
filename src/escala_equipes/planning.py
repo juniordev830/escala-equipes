@@ -296,6 +296,22 @@ class Escalador:
             key=lambda a: (a.inicio, a.codigo.casefold()),
         ))
 
+    def disponibilidade_membro(
+        self, nome: str, dia: date | None = None,
+    ) -> tuple[Disponibilidade, ...]:
+        """Janelas declaradas; não desconta alocações já existentes."""
+        chave = _name(nome, "nome").casefold()
+        if chave not in self._membros:
+            raise KeyError("pessoa não cadastrada")
+        if dia is not None and (not isinstance(dia, date) or isinstance(dia, datetime)):
+            raise ValueError("dia inválido")
+        return tuple(sorted(
+            (periodo for periodo in self._disponibilidades
+             if periodo.pessoa.casefold() == chave
+             and (dia is None or periodo.inicio.date() == dia)),
+            key=lambda periodo: periodo.inicio,
+        ))
+
     def conflitos(self) -> list[tuple[Turno, Turno]]:
         turnos = [
             Turno(item.pessoa, item.inicio, item.fim)

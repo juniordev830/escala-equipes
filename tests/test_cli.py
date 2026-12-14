@@ -454,3 +454,29 @@ def test_summary_range_validates_dates_and_31_day_limit(tmp_path):
     assert single.returncode == 0, single.stderr
     assert [row["dia"] for row in json.loads(single.stdout)] == ["9999-12-31"]
     assert not storage.exists()
+
+
+def test_availability_lists_declared_windows_chronologically_without_writing(tmp_path):
+    storage = tmp_path / "availability.json"
+    for name in ("Pessoa Alfa", "Pessoa Beta"):
+        assert cli(storage, "add-member", name).returncode == 0
+    for name, day, start, end in [
+        ("Pessoa Alfa", "2027-01-02", "13:00", "15:00"),
+        ("Pessoa Alfa", "2027-01-02", "08:00", "10:00"),
+        ("Pessoa Beta", "2027-01-02", "09:00", "11:00"),
+        ("Pessoa Alfa", "2027-01-01", "07:00", "09:00"),
+    ]:
+        assert cli(storage, "available", name, f"{day}T{start}", f"{day}T{end}").returncode == 0
+    original = storage.read_bytes()
+    result = cli(storage, "availability", " pessoa ALFA ", "--day", "2027-01-02")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [
+        {"inicio": "2027-01-02T08:00:00", "fim": "2027-01-02T10:00:00"},
+        {"inicio": "2027-01-02T13:00:00", "fim": "2027-01-02T15:00:00"},
+    ]
+    assert len(json.loads(cli(storage, "availability", "Pessoa Alfa").stdout)) == 3
+    assert json.loads(cli(storage, "availability", "Pessoa Alfa", "--day", "2027-01-03").stdout) == []
+    for flags in (("Fictício",), ("Pessoa Alfa", "--day", "20270102")):
+        bad = cli(storage, "availability", *flags)
+        assert bad.returncode == 2 and bad.stdout == ""
+    assert storage.read_bytes() == original

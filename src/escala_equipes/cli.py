@@ -63,6 +63,12 @@ def parser() -> argparse.ArgumentParser:
     availability.add_argument("start", help="AAAA-MM-DDTHH:MM")
     availability.add_argument("end", help="AAAA-MM-DDTHH:MM")
 
+    availability_query = actions.add_parser(
+        "availability", help="consultar janelas declaradas de um membro em JSON",
+    )
+    availability_query.add_argument("name")
+    availability_query.add_argument("--day", help="filtrar pelo dia AAAA-MM-DD")
+
     assignment = actions.add_parser("assign", help="alocar vagas para uma demanda")
     assignment.add_argument("code")
     assignment.add_argument("start", help="AAAA-MM-DDTHH:MM")
@@ -184,6 +190,13 @@ def run(argv: list[str] | None = None) -> int:
             _print_text(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
             for item in allocations:
                 _print_text(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
+        elif args.command == "availability":
+            selected_day = _calendar_date(args.day) if args.day is not None else None
+            periods = load_schedule(args.file).disponibilidade_membro(args.name, selected_day)
+            _print_json([
+                {"inicio": period.inicio.isoformat(), "fim": period.fim.isoformat()}
+                for period in periods
+            ])
         elif args.command == "summary":
             planner = load_schedule(args.file)
             report = planner.resumo(date.fromisoformat(args.day))
