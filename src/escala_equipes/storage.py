@@ -17,6 +17,11 @@ from .planning import (
 
 MAX_BYTES = 1_000_000
 SCHEMA_VERSION = 1
+_RECORD_FIELDS = {
+    "members": {"name", "weekly_hours", "daily_hours", "skills"},
+    "availability": {"name", "start", "end"},
+    "allocations": {"code", "name", "start", "end"},
+}
 
 
 def default_path() -> Path:
@@ -79,7 +84,10 @@ def save_schedule(planner: Escalador, path: Path | None = None) -> int:
 
 
 def load_schedule(path: Path | None = None) -> Escalador:
-    target = path if path is not None else default_path()
+    return _load_snapshot(path if path is not None else default_path())
+
+
+def _load_snapshot(target: Path, *, require_known_fields: bool = False) -> Escalador:
     try:
         if target.stat().st_size > MAX_BYTES:
             raise ValueError("arquivo de escala ultrapassa 1 MB")
@@ -98,6 +106,16 @@ def load_schedule(path: Path | None = None) -> Escalador:
         ))
     ):
         raise ValueError("versão ou estrutura de escala inválida")
+
+    if require_known_fields and (
+        data.keys() - (_RECORD_FIELDS.keys() | {"schema_version"})
+        or any(
+            isinstance(item, dict) and item.keys() - fields
+            for section, fields in _RECORD_FIELDS.items()
+            for item in data[section]
+        )
+    ):
+        raise ValueError("arquivo de escala contém campos desconhecidos; nenhuma alteração foi salva")
 
     from datetime import datetime
     planner = Escalador()
@@ -170,7 +188,7 @@ def update_schedule(
     target = requested.parent.resolve() / requested.name
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with _writer_lock(target):
-        planner = load_schedule(target)
+        planner = _load_snapshot(target, require_known_fields=True)
         result = change(planner)
         save_schedule(planner, target)
         return result
