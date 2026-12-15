@@ -109,6 +109,8 @@ def parser() -> argparse.ArgumentParser:
     summary_range = actions.add_parser("summary-range", help="resumo em JSON de até 31 dias consecutivos")
     summary_range.add_argument("start", help="dia inicial inclusive (AAAA-MM-DD)")
     summary_range.add_argument("end", help="dia final inclusive (AAAA-MM-DD)")
+    summary_range.add_argument("--only-scheduled", action="store_true",
+                               help="omitir dias sem alocações")
     return root
 
 
@@ -218,7 +220,8 @@ def run(argv: list[str] | None = None) -> int:
             if not 1 <= end - start + 1 <= 31:
                 raise ValueError("informe um período de 1 a 31 dias, em ordem cronológica")
             planner = load_schedule(args.file)
-            _print_json([planner.resumo(date.fromordinal(day)) for day in range(start, end + 1)])
+            reports = (planner.resumo(date.fromordinal(day)) for day in range(start, end + 1))
+            _print_json([report for report in reports if not args.only_scheduled or report["turnos"]])
         return 0
     except (ValueError, KeyError, OSError) as error:
         _print_text(f"Erro: {error}", error=True)
