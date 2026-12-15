@@ -471,6 +471,8 @@ def test_availability_lists_declared_windows_chronologically_without_writing(tmp
         ("Pessoa Alfa", "2027-01-02", "08:00", "10:00"),
         ("Pessoa Beta", "2027-01-02", "09:00", "11:00"),
         ("Pessoa Alfa", "2027-01-01", "07:00", "09:00"),
+        ("Pessoa Alfa", "2026-12-31", "10:00", "11:00"),
+        ("Pessoa Alfa", "2027-01-04", "10:00", "11:00"),
     ]:
         assert cli(storage, "available", name, f"{day}T{start}", f"{day}T{end}").returncode == 0
     original = storage.read_bytes()
@@ -480,7 +482,18 @@ def test_availability_lists_declared_windows_chronologically_without_writing(tmp
         {"inicio": "2027-01-02T08:00:00", "fim": "2027-01-02T10:00:00"},
         {"inicio": "2027-01-02T13:00:00", "fim": "2027-01-02T15:00:00"},
     ]
-    assert len(json.loads(cli(storage, "availability", "Pessoa Alfa").stdout)) == 3
+    assert len(json.loads(cli(storage, "availability", "Pessoa Alfa").stdout)) == 5
+    week = cli(storage, "availability", "Pessoa Alfa", "--week", "2027-01-01")
+    assert week.returncode == 0, week.stderr
+    assert [period["inicio"] for period in json.loads(week.stdout)] == [
+        "2026-12-31T10:00:00", "2027-01-01T07:00:00",
+        "2027-01-02T08:00:00", "2027-01-02T13:00:00",
+    ]
+    assert json.loads(cli(storage, "availability", "Pessoa Alfa", "--week", "2027-02-01").stdout) == []
+    bad_week = cli(storage, "availability", "Pessoa Alfa", "--week", "20270101")
+    assert bad_week.returncode == 2 and bad_week.stdout == ""
+    ambiguous = cli(storage, "availability", "Pessoa Alfa", "--day", "2027-01-01", "--week", "2027-01-01")
+    assert ambiguous.returncode == 2 and ambiguous.stdout == ""
     assert json.loads(cli(storage, "availability", "Pessoa Alfa", "--day", "2027-01-03").stdout) == []
     for flags in (("Fictício",), ("Pessoa Alfa", "--day", "20270102")):
         bad = cli(storage, "availability", *flags)
