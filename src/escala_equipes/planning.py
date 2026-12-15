@@ -297,7 +297,7 @@ class Escalador:
         ))
 
     def disponibilidade_membro(
-        self, nome: str, dia: date | None = None,
+        self, nome: str, dia: date | None = None, *, semana: date | None = None,
     ) -> tuple[Disponibilidade, ...]:
         """Janelas declaradas; não desconta alocações já existentes."""
         chave = _name(nome, "nome").casefold()
@@ -305,10 +305,16 @@ class Escalador:
             raise KeyError("pessoa não cadastrada")
         if dia is not None and (not isinstance(dia, date) or isinstance(dia, datetime)):
             raise ValueError("dia inválido")
+        if semana is not None and (not isinstance(semana, date) or isinstance(semana, datetime)):
+            raise ValueError("semana inválida")
+        if dia is not None and semana is not None:
+            raise ValueError("informe dia ou semana, não ambos")
+        semana_iso = semana.isocalendar()[:2] if semana is not None else None
         return tuple(sorted(
             (periodo for periodo in self._disponibilidades
              if periodo.pessoa.casefold() == chave
-             and (dia is None or periodo.inicio.date() == dia)),
+             and (dia is None or periodo.inicio.date() == dia)
+             and (semana_iso is None or periodo.inicio.date().isocalendar()[:2] == semana_iso)),
             key=lambda periodo: periodo.inicio,
         ))
 

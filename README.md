@@ -50,8 +50,10 @@ python -m escala_equipes.cli cancel suporte-01
 
 Para conferir as janelas declaradas de uma pessoa sem alterar a escala, use
 `python -m escala_equipes.cli availability Ana --day 2026-11-09`. O JSON
-contém apenas início e fim de cada janela, em ordem cronológica. Sem
-`--day`, lista todos os dias registrados. Não desconta turnos já alocados.
+contém apenas início e fim de cada janela, em ordem cronológica. Use
+`availability Ana --week 2027-01-01` para a semana ISO que inclui a data,
+mesmo na virada do ano. Escolha `--day` ou `--week`; sem ambos, são listadas
+todas as janelas. A consulta não desconta turnos já alocados.
 
 Para consultar a equipe toda em uma semana, use
 `python -m escala_equipes.cli list --week 2027-01-01`. O filtro seleciona a
