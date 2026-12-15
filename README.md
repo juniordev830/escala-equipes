@@ -88,6 +88,8 @@ Para outro período, use `python -m escala_equipes.cli summary-range 2026-12-28 
 O JSON traz uma linha lógica por dia (inclusive dias vazios), em ordem,
 com o mesmo formato do resumo semanal e sem nomes nem códigos de demandas.
 As datas são inclusivas e o período pode ter de 1 a 31 dias.
+Acrescente `--only-scheduled` para omitir dias sem alocações sem alterar os
+campos dos outros dias. Se todo o período estiver vazio, retorna `[]`.
 
 
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.

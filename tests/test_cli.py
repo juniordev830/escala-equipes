@@ -437,6 +437,12 @@ def test_summary_range_includes_boundaries_and_empty_days_without_names(tmp_path
         for day, count, hours in (("2026-12-31", 1, 1.5), ("2027-01-01", 0, 0), ("2027-01-02", 1, 1.5))
     ]
     assert "Pessoa Exemplo" not in result.stdout and "privado-" not in result.stdout
+    focused = cli(storage, "summary-range", "2026-12-31", "2027-01-02", "--only-scheduled")
+    assert focused.returncode == 0, focused.stderr
+    assert json.loads(focused.stdout) == [row for row in json.loads(result.stdout) if row["turnos"]]
+    empty = cli(storage, "summary-range", "2027-01-01", "2027-01-01", "--only-scheduled")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == []
     assert storage.read_bytes() == original
 
 
