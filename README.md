@@ -14,6 +14,9 @@ Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, di
 - Bloqueio de turnos sobrepostos e respeito aos limites de horas.
 - Cancelamento de todas as vagas de uma demanda, resumo diário e detecção de conflitos.
 - Arquivo JSON local versionado com gravação atômica e validação na restauração.
+  Consultas continuam lendo snapshots com campos extras, mas comandos de
+  alteração não os regravam se houver campos desconhecidos na raiz ou nos
+  registros: os dados adicionais poderiam ser descartados.
 - Ferramenta de terminal para cadastro, atribuição, listagem e relatórios.
 - Testes do domínio, armazenamento e comandos reais.
 

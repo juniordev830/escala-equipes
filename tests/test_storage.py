@@ -132,3 +132,23 @@ def test_invalid_skills_do_not_get_rewritten_by_cli(tmp_path, capsys, skills):
     assert captured.out == ""
     assert "registros inválidos" in captured.err
     assert filename.read_bytes() == original
+
+
+@pytest.mark.parametrize("section", [None, "members", "availability", "allocations"])
+def test_cli_does_not_discard_unknown_snapshot_fields(tmp_path, capsys, section):
+    filename = tmp_path / "schedule.json"
+    agenda = make_schedule()
+    save_schedule(agenda, filename)
+    data = json.loads(filename.read_bytes())
+    record = data if section is None else data[section][0]
+    record["metadata"] = "Detalhe fictício"
+    original = json.dumps(data).encode("utf-8")
+    filename.write_bytes(original)
+
+    assert load_schedule(filename).alocacoes == agenda.alocacoes
+    assert run(["--file", str(filename), "add-member", "Carla"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "campos desconhecidos" in captured.err
+    assert "Detalhe fictício" not in captured.err
+    assert filename.read_bytes() == original
