@@ -99,6 +99,8 @@ def parser() -> argparse.ArgumentParser:
     period.add_argument("--week", default=None,
                         help="filtrar pela semana ISO (segunda a domingo) que contém AAAA-MM-DD")
 
+    member_schedule.add_argument("--totals-only", action="store_true",
+                                 help="mostrar só turnos e horas, sem detalhes das alocações")
     member_schedule.add_argument("--format", choices=("text", "json"), default="text",
                                  help="formato da saída (padrão: text)")
 
@@ -188,11 +190,12 @@ def run(argv: list[str] | None = None) -> int:
                 _print_json({
                     "turnos": len(allocations),
                     "horas": hours,
-                    "alocacoes": [_allocation_data(item) for item in allocations],
+                    **({"alocacoes": [_allocation_data(item) for item in allocations]}
+                       if not args.totals_only else {}),
                 })
                 return 0
             _print_text(f"Alocações: {len(allocations)} | horas: {hours:.2f}")
-            for item in allocations:
+            for item in (() if args.totals_only else allocations):
                 _print_text(f"{item.codigo} | {item.inicio.isoformat()} até {item.fim.isoformat()}")
         elif args.command == "availability":
             selected_day = _calendar_date(args.day) if args.day is not None else None
