@@ -68,7 +68,10 @@ Para conferir as janelas declaradas de uma pessoa sem alterar a escala, use
 contém apenas início e fim de cada janela, em ordem cronológica. Use
 `availability Ana --week 2027-01-01` para a semana ISO que inclui a data,
 mesmo na virada do ano. Escolha `--day` ou `--week`; sem ambos, são listadas
-todas as janelas. A consulta não desconta turnos já alocados.
+todas as janelas. A consulta não desconta turnos já alocados. Para mostrar
+só os totais, use `availability Ana --week 2027-01-01 --totals-only`: o JSON
+contém `janelas` e `segundos`, sem nomes ou horários de início e fim.
+Se não houver janelas, ambos são zero. O arquivo permanece intacto.
 
 Para consultar a equipe toda em uma semana, use
 `python -m escala_equipes.cli list --week 2027-01-01`. O filtro seleciona a

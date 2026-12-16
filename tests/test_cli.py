@@ -490,6 +490,15 @@ def test_availability_lists_declared_windows_chronologically_without_writing(tmp
         "2027-01-02T08:00:00", "2027-01-02T13:00:00",
     ]
     assert json.loads(cli(storage, "availability", "Pessoa Alfa", "--week", "2027-02-01").stdout) == []
+    for flag, day, totals in (
+        ("--week", "2027-01-01", {"janelas": 4, "segundos": 25200}),
+        ("--day", "2027-01-02", {"janelas": 2, "segundos": 14400}),
+        ("--day", "2027-01-03", {"janelas": 0, "segundos": 0}),
+    ):
+        result = cli(storage, "availability", "Pessoa Alfa", flag, day, "--totals-only")
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == totals
+
     bad_week = cli(storage, "availability", "Pessoa Alfa", "--week", "20270101")
     assert bad_week.returncode == 2 and bad_week.stdout == ""
     ambiguous = cli(storage, "availability", "Pessoa Alfa", "--day", "2027-01-01", "--week", "2027-01-01")

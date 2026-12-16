@@ -6,7 +6,7 @@ services are contacted. Demonstration data should never contain real staff PII.
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -67,6 +67,8 @@ def parser() -> argparse.ArgumentParser:
         "availability", help="consultar janelas declaradas de um membro em JSON",
     )
     availability_query.add_argument("name")
+    availability_query.add_argument("--totals-only", action="store_true",
+                                    help="mostrar só quantidade e duração total das janelas")
     availability_period = availability_query.add_mutually_exclusive_group()
     availability_period.add_argument("--day", help="filtrar pelo dia AAAA-MM-DD")
     availability_period.add_argument("--week", help="filtrar pela semana ISO que contém AAAA-MM-DD")
@@ -207,6 +209,10 @@ def run(argv: list[str] | None = None) -> int:
             selected_day = _calendar_date(args.day) if args.day is not None else None
             selected_week = _calendar_date(args.week) if args.week is not None else None
             periods = load_schedule(args.file).disponibilidade_membro(args.name, selected_day, semana=selected_week)
+            if args.totals_only:
+                duration = sum((period.fim - period.inicio for period in periods), timedelta())
+                _print_json({"janelas": len(periods), "segundos": duration.total_seconds()})
+                return 0
             _print_json([
                 {"inicio": period.inicio.isoformat(), "fim": period.fim.isoformat()}
                 for period in periods
