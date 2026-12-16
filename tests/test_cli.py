@@ -499,3 +499,24 @@ def test_availability_lists_declared_windows_chronologically_without_writing(tmp
         bad = cli(storage, "availability", *flags)
         assert bad.returncode == 2 and bad.stdout == ""
     assert storage.read_bytes() == original
+
+
+def test_member_totals_omit_assignment_details_after_filter(tmp_path):
+    storage = tmp_path / "staff.json"
+    assert cli(storage, "add-member", "Pessoa Exemplo").returncode == 0
+    assert cli(storage, "available", "Pessoa Exemplo",
+               "2026-12-29T08:00", "2026-12-29T16:00").returncode == 0
+    assert cli(storage, "assign", "demanda-ficticia", "2026-12-29T09:00",
+               "2026-12-29T10:30").returncode == 0
+    before = storage.read_bytes()
+    options = ("member", "Pessoa Exemplo", "--totals-only")
+    result = cli(storage, *options, "--week", "2027-01-01", "--format", "json")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"turnos": 1, "horas": 1.5}
+    text = cli(storage, *options)
+    assert text.returncode == 0, text.stderr
+    assert text.stdout.splitlines() == ["Alocações: 1 | horas: 1.50"]
+    empty = cli(storage, *options, "--day", "2027-01-01", "--format", "json")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == {"turnos": 0, "horas": 0}
+    assert storage.read_bytes() == before

@@ -121,7 +121,9 @@ O comando `member NOME [--day AAAA-MM-DD | --week AAAA-MM-DD]` consulta somente 
 
 Para usar a agenda individual em outro programa, acrescente `--format json`:
 `python -m escala_equipes.cli member Ana --week 2026-11-11 --format json`.
-O resultado contém `turnos` (quantidade), `horas` (número decimal, sem o
+Para compartilhar só os totais do período, acrescente `--totals-only`. O JSON
+terá apenas `turnos` e `horas`, e o texto não listará códigos nem horários.
+Sem `--totals-only`, o resultado contém `turnos` (quantidade), `horas` (número decimal, sem o
 arredondamento da saída em texto) e `alocacoes` (mesmos campos de `list --format
 json`, em ordem cronológica). Sem turnos para a pessoa cadastrada, os totais
 são zero e `alocacoes` é `[]`. Sem `--format`, a saída continua em texto.
