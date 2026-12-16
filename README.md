@@ -31,22 +31,37 @@ pytest -q
 
 ## Exemplo no terminal
 
-Os nomes abaixo são fictícios:
+Use Bash a partir da raiz do clone. Os nomes são fictícios e todos os
+comandos deste bloco usam um arquivo temporário; sua escala habitual
+não é lida nem alterada.
 
 ```bash
-python -m escala_equipes.cli add-member Ana --skills qa,python
-python -m escala_equipes.cli add-member Bruno --skills qa
-python -m escala_equipes.cli available Ana 2026-11-09T08:00 2026-11-09T16:00
-python -m escala_equipes.cli available Bruno 2026-11-09T08:00 2026-11-09T16:00
-python -m escala_equipes.cli assign suporte-01 2026-11-09T09:00 2026-11-09T11:00 --slots 2 --skill qa
-python -m escala_equipes.cli list
-python -m escala_equipes.cli list --day 2026-11-09 --code suporte-01
-python -m escala_equipes.cli summary 2026-11-09
-python -m escala_equipes.cli member Ana --day 2026-11-09
-python -m escala_equipes.cli member Ana --week 2026-11-11
-python -m escala_equipes.cli member Ana
-python -m escala_equipes.cli cancel suporte-01
+(
+  set -e
+  demo=$(mktemp -d)
+  trap 'rm -f -- "$demo/escala.json" "$demo/.escala.json.lock"; rmdir -- "$demo"' EXIT
+  escala() { python -m escala_equipes.cli --file "$demo/escala.json" "$@"; }
+
+  escala add-member Ana --skills qa,python
+  escala add-member Bruno --skills qa
+  escala available Ana 2026-11-09T08:00 2026-11-09T16:00
+  escala available Bruno 2026-11-09T08:00 2026-11-09T16:00
+  escala assign suporte-01 2026-11-09T09:00 2026-11-09T11:00 --slots 2 --skill qa
+  escala list
+  escala list --day 2026-11-09 --code suporte-01
+  escala summary 2026-11-09
+  escala member Ana --day 2026-11-09
+  escala member Ana --week 2026-11-11
+  escala member Ana
+  escala cancel suporte-01 --dry-run
+  escala cancel suporte-01
+)
 ```
+
+Antes de cancelar uma demanda, `cancel suporte-01 --dry-run` mostra
+quantas alocações seriam removidas (duas no exemplo). A consulta não altera
+o arquivo nem reserva o resultado: a escala pode mudar antes do cancelamento
+real. Sem essa opção, o cancelamento é gravado normalmente.
 
 Para conferir as janelas declaradas de uma pessoa sem alterar a escala, use
 `python -m escala_equipes.cli availability Ana --day 2026-11-09`. O JSON

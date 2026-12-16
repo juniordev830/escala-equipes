@@ -520,3 +520,22 @@ def test_member_totals_omit_assignment_details_after_filter(tmp_path):
     assert empty.returncode == 0, empty.stderr
     assert json.loads(empty.stdout) == {"turnos": 0, "horas": 0}
     assert storage.read_bytes() == before
+
+
+def test_cancel_preview_does_not_change_schedule(tmp_path):
+    storage = tmp_path / "preview.json"
+    for person in ("Ana", "Bruno"):
+        assert cli(storage, "add-member", person).returncode == 0
+        assert cli(storage, "available", person, "2026-11-09T08:00", "2026-11-09T16:00").returncode == 0
+    assert cli(storage, "assign", "suporte", "2026-11-09T09:00", "2026-11-09T11:00", "--slots", "2").returncode == 0
+    before = storage.read_bytes()
+    preview = cli(storage, "cancel", "suporte", "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert "2 " in preview.stdout and "Nada foi salvo." in preview.stdout
+    assert storage.read_bytes() == before
+    absent = cli(storage, "cancel", "inexistente", "--dry-run")
+    assert absent.returncode == 2, absent.stderr
+    assert not absent.stdout and "demanda não encontrada" in absent.stderr
+    assert storage.read_bytes() == before
+    assert cli(storage, "cancel", "suporte").returncode == 0
+    assert json.loads(cli(storage, "list", "--format", "json").stdout) == []
