@@ -22,6 +22,26 @@ Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, di
 
 **Limites do protótipo:** até 500 pessoas e 10.000 disponibilidades. Os horários do planejador são locais, sem fuso e sem turnos que atravessem meia-noite. Não calcula horas extras, folha de pagamento ou normas trabalhistas.
 
+## Como a escala é processada
+
+```mermaid
+flowchart TD
+    cli["Terminal: recebe o comando"] --> mode{"Consulta ou alteração?"}
+    mode -->|Consulta ou prévia| load["Lê o JSON local"]
+    load --> preview["Planejador: consulta ou simula em memória"]
+    preview --> output["Resultado no terminal"]
+    mode -->|Alteração| update["Abre o JSON sob bloqueio"]
+    update --> rules["Planejador: aplica as regras de escala"]
+    rules -->|Alteração aceita| save["Grava o JSON por substituição atômica"]
+```
+
+A [CLI](src/escala_equipes/cli.py) separa consultas e prévias das alterações.
+O [planejador](src/escala_equipes/planning.py) trabalha em memória e, ao atribuir
+uma demanda, só registra as vagas se puder preenchê-las todas. A camada de
+[armazenamento](src/escala_equipes/storage.py) controla a leitura e a gravação
+do JSON local. Simular uma atribuição ou pedir a prévia do cancelamento não
+altera o arquivo de origem.
+
 ## Instalar e testar
 
 ```bash
