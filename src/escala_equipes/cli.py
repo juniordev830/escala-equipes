@@ -82,6 +82,8 @@ def parser() -> argparse.ArgumentParser:
 
     cancel = actions.add_parser("cancel", help="cancelar toda uma demanda")
     cancel.add_argument("code")
+    cancel.add_argument("--dry-run", action="store_true",
+                        help="mostrar quantas vagas seriam canceladas sem gravar")
 
     listing = actions.add_parser("list", help="mostrar escala e responsáveis")
     list_period = listing.add_mutually_exclusive_group()
@@ -161,8 +163,12 @@ def run(argv: list[str] | None = None) -> int:
             for item in chosen:
                 _print_text(f"  {item.pessoa} | {item.inicio.isoformat()} | {item.fim.isoformat()}")
         elif args.command == "cancel":
-            amount = update_schedule(lambda planner: planner.cancelar(args.code), args.file)
-            _print_text(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
+            if args.dry_run:
+                amount = load_schedule(args.file).cancelar(args.code)
+                _print_text(f"Demanda {args.code}: {amount} alocação(ões) seriam canceladas. Nada foi salvo.")
+            else:
+                amount = update_schedule(lambda planner: planner.cancelar(args.code), args.file)
+                _print_text(f"Demanda {args.code}: {amount} alocação(ões) cancelada(s)")
         elif args.command == "list":
             planner = load_schedule(args.file)
             dia = date.fromisoformat(args.day) if args.day is not None else None
