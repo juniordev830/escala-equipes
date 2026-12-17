@@ -26,13 +26,35 @@ Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, di
 
 ```mermaid
 flowchart TD
-    cli["Terminal: recebe o comando"] --> mode{"Consulta ou alteração?"}
-    mode -->|Consulta ou prévia| load["Lê o JSON local"]
-    load --> preview["Planejador: consulta ou simula em memória"]
-    preview --> output["Resultado no terminal"]
-    mode -->|Alteração| update["Abre o JSON sob bloqueio"]
-    update --> rules["Planejador: aplica as regras de escala"]
-    rules -->|Alteração aceita| save["Grava o JSON por substituição atômica"]
+    subgraph ui["Interface de terminal"]
+        cli["Comandos e relatórios<br/>src/escala_equipes/cli.py"]
+    end
+    subgraph domain["Regras de escala"]
+        planner["Alocação, prévia e consulta<br/>src/escala_equipes/planning.py"]
+        legacy["API original de conflitos<br/>src/escala_equipes/core.py"]
+        planner -->|verifica conflitos| legacy
+    end
+    subgraph storage["Persistência local"]
+        read["Leitura validada<br/>storage.py · load_schedule"]
+        write["Alteração sob bloqueio<br/>storage.py · update_schedule"]
+        json["Snapshot no disco<br/>JSON local versionado"]
+        read -->|lê| json
+        write -->|lê e substitui atomicamente| json
+    end
+    cli -->|consulta e prévia| read
+    cli -->|cadastro e alteração| write
+    read -->|restaura o planejador| planner
+    write -->|aplica regras antes de gravar| planner
+
+    classDef terminal fill:#DCEBFA,stroke:#54779D,color:#172B41,rx:8px,ry:8px
+    classDef rules fill:#DDF0E5,stroke:#51846D,color:#183A2B,rx:8px,ry:8px
+    classDef files fill:#FBE8D7,stroke:#A37549,color:#462E1B,rx:8px,ry:8px
+    class cli terminal
+    class planner,legacy rules
+    class read,write,json files
+    style ui fill:#F1F6FD,stroke:#54779D,color:#172B41,rx:12px,ry:12px
+    style domain fill:#EFF8F2,stroke:#51846D,color:#183A2B,rx:12px,ry:12px
+    style storage fill:#FFF6ED,stroke:#A37549,color:#462E1B,rx:12px,ry:12px
 ```
 
 A [CLI](src/escala_equipes/cli.py) separa consultas e prévias das alterações.
