@@ -28,3 +28,7 @@ Não calcula folha nem legislação de jornada; os horários não contemplam tur
 - [ ] Cenários de entrada, saída e erro estão documentados.
 - [ ] Nada de dados pessoais, credenciais ou arquivos gerados versionados.
 - [ ] PR separado antes de alterar a principal.
+
+### Integridade do JSON local
+
+`tests/test_storage.py` verifica chaves duplicadas na raiz, registros e campos extras (incluindo escapes equivalentes), UTF-8 inválido, falha de recursão simulada no decodificador e leitura de arquivo maior que 1 MB mesmo com metadados de tamanho desatualizados. Os comandos recusam snapshots ambíguos sem descartar dados nem exibir os valores. As leituras válidas de extensões desconhecidas continuam suportadas; gravações não descartam extensões.

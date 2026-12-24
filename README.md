@@ -16,7 +16,11 @@ Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, di
 - Arquivo JSON local versionado com gravação atômica e validação na restauração.
   Consultas continuam lendo snapshots com campos extras, mas comandos de
   alteração não os regravam se houver campos desconhecidos na raiz ou nos
-  registros: os dados adicionais poderiam ser descartados.
+  registros: os dados adicionais poderiam ser descartados. JSON com chaves
+  duplicadas (inclusive em campos extras), UTF-8 inválido ou estrutura
+  impossível de decodificar é recusado antes de qualquer alteração. A leitura
+  é limitada a 1 MB mais um byte para detectar excesso mesmo durante alterações
+  externas; arquivos acima de 1.000.000 bytes são recusados.
 - Ferramenta de terminal para cadastro, atribuição, listagem e relatórios.
 - Testes do domínio, armazenamento e comandos reais.
 
@@ -35,7 +39,7 @@ flowchart TD
         planner -->|verifica conflitos| legacy
     end
     subgraph storage["Persistência local"]
-        read["Leitura validada<br/>storage.py · load_schedule"]
+        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule"]
         write["Alteração sob bloqueio<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         read -->|lê| json
@@ -222,7 +226,9 @@ A simulação aplica as mesmas regras de habilidade, disponibilidade, conflitos 
 ## Documentação para manutenção
 
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) contém testes de regressão, pontos críticos e critérios para revisar a próxima alteração.
-\nA API antiga `Turno` também valida nomes, tipos de datas e consistência de fuso horário entre início e fim; a detecção de conflitos rejeita coleções contendo objetos que não sejam turnos.\n
+
+A API antiga `Turno` também valida nomes, tipos de datas e consistência de fuso horário entre início e fim; a detecção de conflitos rejeita coleções contendo objetos que não sejam turnos.
+
 A comparação de dois turnos exige que ambos usem o mesmo padrão de fuso (ambos com ou ambos sem informação de fuso). Misturar horários com e sem fuso produz erro de validação, não uma exceção inesperada de comparação.
 
 ## Código e roteiro de estudo

@@ -87,14 +87,27 @@ def load_schedule(path: Path | None = None) -> Escalador:
     return _load_snapshot(path if path is not None else default_path())
 
 
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject ambiguous objects before a later duplicate can discard data."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("JSON de escala inválido")
+        result[key] = value
+    return result
+
+
 def _load_snapshot(target: Path, *, require_known_fields: bool = False) -> Escalador:
     try:
-        if target.stat().st_size > MAX_BYTES:
-            raise ValueError("arquivo de escala ultrapassa 1 MB")
-        data = json.loads(target.read_text(encoding="utf-8"))
+        with target.open("rb") as source:
+            raw = source.read(MAX_BYTES + 1)
     except FileNotFoundError:
         return Escalador()
-    except json.JSONDecodeError as error:
+    if len(raw) > MAX_BYTES:
+        raise ValueError("arquivo de escala ultrapassa 1 MB")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+    except (ValueError, RecursionError) as error:
         raise ValueError("JSON de escala inválido") from error
 
     if (
