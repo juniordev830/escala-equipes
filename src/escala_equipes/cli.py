@@ -14,7 +14,7 @@ import sys
 from .planning import (
     Alocacao, Demanda, Disponibilidade, Membro,
 )
-from .storage import load_schedule, update_schedule
+from .storage import backup_schedule, load_schedule, update_schedule
 
 
 def _print_text(message: str, *, error: bool = False) -> None:
@@ -119,6 +119,8 @@ def parser() -> argparse.ArgumentParser:
     summary_range.add_argument("end", help="dia final inclusive (AAAA-MM-DD)")
     summary_range.add_argument("--only-scheduled", action="store_true",
                                help="omitir dias sem alocações")
+    backup = actions.add_parser("backup", help="copiar snapshot validado para arquivo novo")
+    backup.add_argument("destination", type=Path)
     return root
 
 
@@ -137,7 +139,10 @@ def run(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        if args.command == "add-member":
+        if args.command == "backup":
+            backup_schedule(args.destination, args.file)
+            _print_text("Backup validado; origem preservada.")
+        elif args.command == "add-member":
             skills = tuple(
                 skill.strip() for skill in args.skills.split(",") if skill.strip()
             )
@@ -241,7 +246,13 @@ def run(argv: list[str] | None = None) -> int:
             reports = (planner.resumo(date.fromordinal(day)) for day in range(start, end + 1))
             _print_json([report for report in reports if not args.only_scheduled or report["turnos"]])
         return 0
-    except (ValueError, KeyError, OSError) as error:
+    except TimeoutError:
+        _print_text("Erro: escala ocupada; tente novamente", error=True)
+        return 2
+    except OSError:
+        _print_text("Erro: falha de acesso a arquivo; confira caminho e permissões", error=True)
+        return 2
+    except (ValueError, KeyError) as error:
         _print_text(f"Erro: {error}", error=True)
         return 2
 

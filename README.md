@@ -42,11 +42,14 @@ flowchart TD
         read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule"]
         write["Alteração sob bloqueio<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
+        backup["Backup validado<br/>storage.py · backup_schedule"]
         read -->|lê| json
+        read -->|valida bytes| backup
         write -->|lê e substitui atomicamente| json
     end
     cli -->|consulta e prévia| read
     cli -->|cadastro e alteração| write
+    cli -->|cópia exclusiva| backup
     read -->|restaura o planejador| planner
     write -->|aplica regras antes de gravar| planner
 
@@ -55,7 +58,7 @@ flowchart TD
     classDef files fill:#FBE8D7,stroke:#A37549,color:#462E1B,rx:8px,ry:8px
     class cli terminal
     class planner,legacy rules
-    class read,write,json files
+    class read,write,json,backup files
     style ui fill:#F1F6FD,stroke:#54779D,color:#172B41,rx:12px,ry:12px
     style domain fill:#EFF8F2,stroke:#51846D,color:#183A2B,rx:12px,ry:12px
     style storage fill:#FFF6ED,stroke:#A37549,color:#462E1B,rx:12px,ry:12px
@@ -236,3 +239,10 @@ A comparação de dois turnos exige que ambos usem o mesmo padrão de fuso (ambo
 Como faria um teste distinguir falta de pessoal habilitado de conflito de agenda? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+## Candidato interno e recuperação
+
+Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
+ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)
+descreve o formato, a recuperação, o pacote reproduzível, as medições e as
+limitações de privacidade e direitos de distribuição.

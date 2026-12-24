@@ -1,0 +1,55 @@
+import json
+import os
+import stat
+
+import pytest
+
+from test_cli import cli
+
+
+def test_backup_preserves_snapshot_and_unknown_fields(tmp_path):
+    src, dst = tmp_path / "source.json", tmp_path / "backup.json"
+    assert cli(src, "add-member", "Ficticio").returncode == 0
+    data = json.loads(src.read_bytes())
+    data["future"] = {"opaque": 1}
+    src.write_text(json.dumps(data), encoding="utf-8")
+    original = src.read_bytes()
+    result = cli(src, "backup", str(dst))
+    assert result.returncode == 0, result.stderr
+    assert dst.read_bytes() == src.read_bytes() == original
+    if os.name == "posix":
+        assert stat.S_IMODE(dst.stat().st_mode) == 0o600
+    assert cli(dst, "summary", "2026-12-24", "--format", "json").returncode == 0
+    assert cli(src, "backup", str(dst)).returncode == 2
+    assert cli(src, "backup", str(src)).returncode == 2
+    assert dst.read_bytes() == src.read_bytes() == original
+
+
+def test_invalid_or_absent_backup_keeps_existing_data(tmp_path):
+    src, dst = tmp_path / "private-source.json", tmp_path / "backup.json"
+    result = cli(src, "backup", str(dst))
+    assert result.returncode == 2 and "private-source" not in result.stderr
+    assert not dst.exists()
+    src.write_bytes(b"{invalid")
+    result = cli(src, "backup", str(dst))
+    assert result.returncode == 2
+    assert src.read_bytes() == b"{invalid" and not dst.exists()
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlinks/FIFO")
+def test_nonregular_snapshot_and_lock_refused(tmp_path):
+    src, link = tmp_path / "source.json", tmp_path / "alias.json"
+    assert cli(src, "add-member", "Ficticio").returncode == 0
+    previous = src.read_bytes()
+    link.symlink_to(src)
+    assert cli(link, "list").returncode == 2
+    assert cli(link, "add-member", "Other").returncode == 2
+    assert src.read_bytes() == previous and link.is_symlink()
+    fifo = tmp_path / "pipe.json"
+    os.mkfifo(fifo)
+    assert cli(fifo, "list").returncode == 2
+    other = tmp_path / "other.json"
+    (tmp_path / ".other.json.lock").symlink_to(src)
+    assert cli(other, "add-member", "Other").returncode == 2
+    assert not other.exists() and src.read_bytes() == previous
