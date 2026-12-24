@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import errno
 import json
 import os
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import time
@@ -65,6 +66,11 @@ def save_schedule(planner: Escalador, path: Path | None = None) -> int:
     if len(data) > MAX_BYTES:
         raise ValueError("arquivo de escala ultrapassa 1 MB")
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _publish(data, target, replace=True)
+    return len(planner.alocacoes)
+
+
+def _publish(data: bytes, target: Path, *, replace: bool) -> None:
     temporary = None
     try:
         with NamedTemporaryFile(
@@ -76,11 +82,14 @@ def save_schedule(planner: Escalador, path: Path | None = None) -> int:
             output.write(data)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(temporary, target)
+        if replace:
+            _check_regular(target, missing_ok=True)
+            os.replace(temporary, target)
+        else:
+            os.link(temporary, target)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    return len(planner.alocacoes)
 
 
 def load_schedule(path: Path | None = None) -> Escalador:
@@ -97,12 +106,54 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def _check_regular(path: Path, *, missing_ok: bool = False) -> None:
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        if missing_ok:
+            return
+        raise
+    if not stat.S_ISREG(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    ):
+        raise ValueError("caminho deve indicar um arquivo regular sem link simbólico")
+
+
+def _open_regular(path: Path, flags: int) -> int:
+    _check_regular(path, missing_ok=bool(flags & os.O_CREAT))
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("caminho deve indicar um arquivo regular")
+        _check_regular(path)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _read_snapshot(target: Path) -> bytes:
+    with os.fdopen(_open_regular(target, os.O_RDONLY), "rb") as source:
+        return source.read(MAX_BYTES + 1)
+
+
+def backup_schedule(destination: Path, path: Path | None = None) -> None:
+    """Publish exact validated bytes without changing the source or destination."""
+    raw = _read_snapshot(path if path is not None else default_path())
+    _decode_snapshot(raw)
+    _publish(raw, destination, replace=False)
+
+
 def _load_snapshot(target: Path, *, require_known_fields: bool = False) -> Escalador:
     try:
-        with target.open("rb") as source:
-            raw = source.read(MAX_BYTES + 1)
+        raw = _read_snapshot(target)
     except FileNotFoundError:
         return Escalador()
+    return _decode_snapshot(raw, require_known_fields=require_known_fields)
+
+
+def _decode_snapshot(raw: bytes, *, require_known_fields: bool = False) -> Escalador:
     if len(raw) > MAX_BYTES:
         raise ValueError("arquivo de escala ultrapassa 1 MB")
     try:
@@ -164,7 +215,7 @@ _Result = TypeVar("_Result")
 def _writer_lock(target: Path) -> Iterator[None]:
     # Keep the sidecar name stable for other processes already waiting on it.
     lock_path = target.with_name(f".{target.name}.lock")
-    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    descriptor = _open_regular(lock_path, os.O_CREAT | os.O_RDWR)
     with os.fdopen(descriptor, "r+b") as stream:
         if os.name == "nt":
             import msvcrt

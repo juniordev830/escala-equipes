@@ -1,0 +1,40 @@
+# Candidato interno 0.1.1
+
+CLI local Python 3.10+, sem dependências externas em execução. O pacote é
+somente de fontes, para validação interna; não há licença autoral declarada,
+nem autorização de redistribuição comercial concedida por este documento.
+
+Na raiz do clone:
+
+```sh
+python tools/package_candidate.py /tmp/escala-candidato.zip
+python -m zipfile -e /tmp/escala-candidato.zip /tmp/escala-candidato
+cd /tmp/escala-candidato
+PYTHONPATH=src python -m escala_equipes.cli --help
+```
+
+No PowerShell, use `$env:PYTHONPATH = 'src'` antes do último comando.
+Não há dependências de runtime a instalar. O manifesto registra SHA-256 de
+cada arquivo; duas gerações dos mesmos fontes são idênticas. O destino do
+ZIP deve ser inexistente. O teste de pacote no clone verifica dois ZIPs,
+manifesto e CLI extraída com exemplo fictício de escala, backup e recuperação.
+O benchmark no clone (`python tools/benchmark.py`) mede salvar, carregar,
+resumir e copiar 50, 100 e 500 pessoas com uma janela cada; cinco amostras
+após aquecimento, sem representar latência de produção.
+
+## Backup e reversão
+
+`python -m escala_equipes.cli --file escala.json backup copia.json` copia
+os bytes validados, inclusive campos adicionais, para destino novo numa
+pasta existente, sem alterar a origem. Usa link físico após sincronização
+do temporário; se o sistema de arquivos não permitir, falha sem substituir
+o destino. Consulte a cópia apontando `--file copia.json`. Para reverter,
+preserve a cópia e os fontes da versão anterior; esquema 1 permanece.
+Não edite nem restaure o arquivo ativo enquanto houver outros processos.
+
+A CLI recusa links simbólicos finais e arquivos não regulares, inclusive
+para a trava. Novos arquivos POSIX usam modo 0600 (ou mais restritivo para
+a trava, pela umask). Controle ACL no Windows e permissões de arquivos antigos.
+O JSON fica em claro; use pastas locais privadas e confiáveis. Não é sandbox
+contra alterações hostis de diretórios-pai, nem criptografia ou garantia de
+durabilidade de diretório após perda de energia. Mantenha cópias independentes.
