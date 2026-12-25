@@ -32,3 +32,12 @@ Não calcula folha nem legislação de jornada; os horários não contemplam tur
 ### Integridade do JSON local
 
 `tests/test_storage.py` verifica chaves duplicadas na raiz, registros e campos extras (incluindo escapes equivalentes), UTF-8 inválido, falha de recursão simulada no decodificador e leitura de arquivo maior que 1 MB mesmo com metadados de tamanho desatualizados. Os comandos recusam snapshots ambíguos sem descartar dados nem exibir os valores. As leituras válidas de extensões desconhecidas continuam suportadas; gravações não descartam extensões.
+
+## Integridade do catálogo e do candidato
+
+As regressões de armazenamento verificam recusa de mutações com links
+físicos no catálogo ou na trava, inclusive link criado durante uma alteração
+na API, preservando os bytes e permitindo recuperação por backup. Os testes
+de pacote verificam permissões POSIX privadas (0600 ou mais restritivas),
+criação exclusiva e recusa de fontes com links físicos. A CLI extraída
+repete a recusa de edição por alias. Os testes usam somente dados fictícios.

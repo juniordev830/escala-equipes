@@ -43,4 +43,64 @@ def test_candidate_reproducible_and_cli_extracted(tmp_path):
     report = json.loads(cli(backup, "summary", "2026-12-24", "--format", "json"))
     assert report["turnos"] == 1 and report["horas"] == 2
     assert backup.read_bytes() == original
+    alias = tmp_path / "alias.json"
+    try:
+        os.link(backup, alias)
+    except (OSError, NotImplementedError):
+        pass  # Filesystems without hard links still validate the extracted workflow.
+    else:
+        result = subprocess.run(
+            [sys.executable, "-m", "escala_equipes.cli", "--file", str(alias), "cancel", "sample"],
+            cwd=clean, env={**os.environ, "PYTHONPATH": str(clean / "src"), "PYTHONUTF8": "1"},
+            capture_output=True, text=True, encoding="utf-8", timeout=15)
+        assert result.returncode == 2 and result.stdout == ""
+        assert "links físicos" in result.stderr
+        assert backup.read_bytes() == alias.read_bytes() == original
+        assert backup.samefile(alias)
     print(f"Candidato 2x: {archive.stat().st_size} bytes SHA256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")
+
+
+def test_private_candidate_permissions_and_existing_destination(tmp_path):
+    import stat
+    import runpy
+    import pytest
+
+    module = runpy.run_path(str(ROOT / "tools/package_candidate.py"))
+    build = module["build"]
+    output = tmp_path / "candidate.zip"
+    if os.name == "posix":
+        old_umask = os.umask(0o022)
+        try:
+            build(output)
+        finally:
+            os.umask(old_umask)
+        assert stat.S_IMODE(output.stat().st_mode) & 0o077 == 0
+    else:
+        build(output)
+    content = output.read_bytes()
+    with pytest.raises(FileExistsError):
+        build(output)
+    assert output.read_bytes() == content
+
+
+def test_candidate_rejects_hardlinked_source_file(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    module = runpy.run_path(str(ROOT / "tools/package_candidate.py"))
+    build = module["build"]
+    fake = tmp_path / "checkout"
+    fake.mkdir()
+    original = tmp_path / "synthetic.txt"
+    original.write_text("synthetic payload; not part of source", encoding="utf-8")
+    try:
+        os.link(original, fake / "README.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("links físicos indisponíveis neste sistema de arquivos")
+    monkeypatch.setitem(build.__globals__, "ROOT", fake)
+    monkeypatch.setitem(build.__globals__, "FILES", ("README.md",))
+    output = tmp_path / "candidate.zip"
+    with pytest.raises(ValueError, match="regular"):
+        build(output)
+    assert not output.exists()
+    assert original.read_text(encoding="utf-8") == "synthetic payload; not part of source"

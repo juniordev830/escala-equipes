@@ -40,7 +40,7 @@ flowchart TD
     end
     subgraph storage["Persistência local"]
         read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule"]
-        write["Alteração sob bloqueio<br/>storage.py · update_schedule"]
+        write["Alteração sob bloqueio<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup validado<br/>storage.py · backup_schedule"]
         read -->|lê| json
@@ -208,7 +208,13 @@ Ainda não definida.
 Os comandos de escrita da CLI usam uma trava por arquivo da escala. Se o
 catálogo estiver ocupado por mais de 10 segundos, tente novamente. O arquivo
 lateral de trava permanece no diretório; não o remova enquanto estiver usando
-a escala. Consultas e simulações não usam essa trava.
+a escala. Alterações recusam o catálogo e a trava com múltiplos links
+físicos (hard links): substituir apenas um nome deixaria uma versão antiga
+com dados de colaboradores acessível pelo outro nome. Consultas, simulações
+e backup permanecem somente leitura, inclusive para catálogos com aliases.
+Se precisar editar, use um backup independente em destino novo; a operação
+não remove nomes antigos nem seus dados. Use um único caminho confiável para
+cada escala. A inspeção não é atômica contra mudanças hostis no diretório.
 Veja os [critérios da gravação concorrente](docs/specs/gravacao-concorrente.md).
 
 ## Simular uma alocação
