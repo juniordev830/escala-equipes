@@ -83,7 +83,7 @@ def _publish(data: bytes, target: Path, *, replace: bool) -> None:
             output.flush()
             os.fsync(output.fileno())
         if replace:
-            _check_regular(target, missing_ok=True)
+            _check_regular(target, missing_ok=True, single_link=True)
             os.replace(temporary, target)
         else:
             os.link(temporary, target)
@@ -106,7 +106,9 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def _check_regular(path: Path, *, missing_ok: bool = False) -> None:
+def _check_regular(
+    path: Path, *, missing_ok: bool = False, single_link: bool = False,
+) -> None:
     try:
         info = os.lstat(path)
     except FileNotFoundError:
@@ -117,24 +119,36 @@ def _check_regular(path: Path, *, missing_ok: bool = False) -> None:
         getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
     ):
         raise ValueError("caminho deve indicar um arquivo regular sem link simbólico")
+    if single_link:
+        _require_single_link(info)
 
 
-def _open_regular(path: Path, flags: int) -> int:
-    _check_regular(path, missing_ok=bool(flags & os.O_CREAT))
+def _require_single_link(info: os.stat_result) -> None:
+    # A lock follows a path, not all names referring to the same inode.
+    # Atomic replacement of one hard-link name would leave stale private data.
+    if info.st_nlink != 1:
+        raise ValueError("arquivo possui links físicos; use uma cópia independente")
+
+
+def _open_regular(path: Path, flags: int, *, single_link: bool = False) -> int:
+    _check_regular(path, missing_ok=bool(flags & os.O_CREAT), single_link=single_link)
     fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0)
                  | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0), 0o600)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             raise ValueError("caminho deve indicar um arquivo regular")
-        _check_regular(path)
+        if single_link:
+            _require_single_link(info)
+        _check_regular(path, single_link=single_link)
         return fd
     except BaseException:
         os.close(fd)
         raise
 
 
-def _read_snapshot(target: Path) -> bytes:
-    with os.fdopen(_open_regular(target, os.O_RDONLY), "rb") as source:
+def _read_snapshot(target: Path, *, single_link: bool = False) -> bytes:
+    with os.fdopen(_open_regular(target, os.O_RDONLY, single_link=single_link), "rb") as source:
         return source.read(MAX_BYTES + 1)
 
 
@@ -147,7 +161,7 @@ def backup_schedule(destination: Path, path: Path | None = None) -> None:
 
 def _load_snapshot(target: Path, *, require_known_fields: bool = False) -> Escalador:
     try:
-        raw = _read_snapshot(target)
+        raw = _read_snapshot(target, single_link=require_known_fields)
     except FileNotFoundError:
         return Escalador()
     return _decode_snapshot(raw, require_known_fields=require_known_fields)
@@ -215,7 +229,7 @@ _Result = TypeVar("_Result")
 def _writer_lock(target: Path) -> Iterator[None]:
     # Keep the sidecar name stable for other processes already waiting on it.
     lock_path = target.with_name(f".{target.name}.lock")
-    descriptor = _open_regular(lock_path, os.O_CREAT | os.O_RDWR)
+    descriptor = _open_regular(lock_path, os.O_CREAT | os.O_RDWR, single_link=True)
     with os.fdopen(descriptor, "r+b") as stream:
         if os.name == "nt":
             import msvcrt

@@ -228,3 +228,73 @@ def test_snapshot_size_limit_is_inclusive(tmp_path, size):
     prefix = b'{"schema_version":1,"members":[],"availability":[],"allocations":[]}'
     filename.write_bytes(prefix + b" " * (size - len(prefix)))
     assert load_schedule(filename).alocacoes == ()
+
+
+def _link_fixture(source, alias):
+    import os
+    try:
+        os.link(source, alias)
+    except (OSError, NotImplementedError):
+        pytest.skip("links físicos indisponíveis neste sistema de arquivos")
+
+
+def test_hardlinked_catalog_refuses_cli_and_direct_save(tmp_path, capsys):
+    from escala_equipes.storage import backup_schedule
+
+    filename, alias = tmp_path / "schedule.json", tmp_path / "alias.json"
+    save_schedule(make_schedule(), filename)
+    original = filename.read_bytes()
+    _link_fixture(filename, alias)
+
+    for target in (filename, alias):
+        assert len(load_schedule(target).membros) == 2
+        assert run(["--file", str(target), "add-member", "Pessoa Sintética"]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "links físicos" in captured.err
+        assert str(tmp_path) not in captured.err
+        with pytest.raises(ValueError, match="links físicos"):
+            save_schedule(Escalador(), target)
+        assert filename.read_bytes() == alias.read_bytes() == original
+        assert filename.samefile(alias)
+    # Backup is read-only and permits recovery to an independent file.
+    backup = tmp_path / "backup.json"
+    backup_schedule(backup, alias)
+    assert backup.read_bytes() == original and not backup.samefile(filename)
+    assert run(["--file", str(backup), "add-member", "Pessoa Sintética"]) == 0
+    assert len(load_schedule(backup).membros) == 3
+    assert filename.read_bytes() == alias.read_bytes() == original
+
+
+def test_update_refuses_link_created_during_callback(tmp_path):
+    from escala_equipes.storage import update_schedule
+
+    filename, alias = tmp_path / "schedule.json", tmp_path / "alias.json"
+    save_schedule(make_schedule(), filename)
+    original = filename.read_bytes()
+
+    def change(planner):
+        _link_fixture(filename, alias)
+        planner.adicionar_membro(Membro("Pessoa Sintética"))
+
+    with pytest.raises(ValueError, match="links físicos"):
+        update_schedule(change, filename)
+    assert filename.read_bytes() == alias.read_bytes() == original
+    assert filename.samefile(alias)
+    assert not list(tmp_path.glob("*.tmp"))
+    alias.unlink()
+    update_schedule(lambda planner: planner.adicionar_membro(Membro("Pessoa Sintética")), filename)
+    assert len(load_schedule(filename).membros) == 3
+
+
+def test_writer_rejects_hardlinked_sidecar(tmp_path, capsys):
+    filename = tmp_path / "schedule.json"
+    save_schedule(make_schedule(), filename)
+    original = filename.read_bytes()
+    lock_path = tmp_path / ".schedule.json.lock"
+    _link_fixture(filename, lock_path)
+    assert run(["--file", str(filename), "add-member", "Pessoa Sintética"]) == 2
+    out = capsys.readouterr()
+    assert out.out == "" and "links físicos" in out.err
+    assert filename.read_bytes() == lock_path.read_bytes() == original
+    assert filename.samefile(lock_path)

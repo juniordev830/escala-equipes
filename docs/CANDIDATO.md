@@ -16,8 +16,12 @@ PYTHONPATH=src python -m escala_equipes.cli --help
 No PowerShell, use `$env:PYTHONPATH = 'src'` antes do último comando.
 Não há dependências de runtime a instalar. O manifesto registra SHA-256 de
 cada arquivo; duas gerações dos mesmos fontes são idênticas. O destino do
-ZIP deve ser inexistente. O teste de pacote no clone verifica dois ZIPs,
-manifesto e CLI extraída com exemplo fictício de escala, backup e recuperação.
+ZIP deve ser inexistente. Novos ZIPs POSIX são criados exclusivamente
+com modo 0600 ou mais restritivo, e o empacotador recusa arquivos fonte com
+links simbólicos ou físicos. Use checkout e pasta de saída confiáveis, e
+ACL adequadas no Windows. O teste de pacote no clone verifica dois ZIPs,
+manifesto e CLI extraída com exemplo fictício de escala, backup, recuperação
+e recusa de alteração por múltiplos links físicos quando suportados.
 O benchmark no clone (`python tools/benchmark.py`) mede salvar, carregar,
 resumir e copiar 50, 100 e 500 pessoas com uma janela cada; cinco amostras
 após aquecimento, sem representar latência de produção.
@@ -33,8 +37,13 @@ preserve a cópia e os fontes da versão anterior; esquema 1 permanece.
 Não edite nem restaure o arquivo ativo enquanto houver outros processos.
 
 A CLI recusa links simbólicos finais e arquivos não regulares, inclusive
-para a trava. Novos arquivos POSIX usam modo 0600 (ou mais restritivo para
+para a trava. Catálogos com múltiplos links físicos podem ser consultados
+ou copiados com `backup`, mas não alterados. A trava também deve ter um único
+link físico. Um backup independente preserva os bytes validados sem apagar
+ou modificar aliases antigos; use-o se precisar editar. Novos arquivos POSIX
+usam modo 0600 (ou mais restritivo para
 a trava, pela umask). Controle ACL no Windows e permissões de arquivos antigos.
 O JSON fica em claro; use pastas locais privadas e confiáveis. Não é sandbox
-contra alterações hostis de diretórios-pai, nem criptografia ou garantia de
+contra alterações hostis de diretórios-pai ou trocas concorrentes entre inspeção
+e uso, nem criptografia ou garantia de
 durabilidade de diretório após perda de energia. Mantenha cópias independentes.
