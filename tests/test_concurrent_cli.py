@@ -12,21 +12,20 @@ import sys
 import time
 from escala_equipes import cli, storage
 
-original = storage.save_schedule
+original = storage._publish
 ready, release = map(Path, sys.argv[1:3])
 
-def pause_before_commit(planner, path):
+def pause_before_commit(data, path, **kwargs):
     ready.touch()
     deadline = time.monotonic() + 12
     while not release.exists():
         if time.monotonic() >= deadline:
             raise RuntimeError("Teste não liberou a primeira gravação")
         time.sleep(0.02)
-    return original(planner, path)
+    return original(data, path, **kwargs)
 
-# Wrap both the legacy CLI save and the storage save used by coordinated writers.
-cli.save_schedule = pause_before_commit
-storage.save_schedule = pause_before_commit
+# Pause publication while preserving the actual writer lock and snapshot check.
+storage._publish = pause_before_commit
 raise SystemExit(cli.run(sys.argv[3:]))
 """
 

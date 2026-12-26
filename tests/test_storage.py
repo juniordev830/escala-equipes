@@ -298,3 +298,52 @@ def test_writer_rejects_hardlinked_sidecar(tmp_path, capsys):
     assert out.out == "" and "links físicos" in out.err
     assert filename.read_bytes() == lock_path.read_bytes() == original
     assert filename.samefile(lock_path)
+
+
+@pytest.mark.parametrize("operation", ["create", "edit", "replace", "remove"])
+def test_update_preserves_external_changes(tmp_path, operation):
+    from escala_equipes.storage import update_schedule
+
+    filename = tmp_path / "schedule.json"
+    if operation != "create":
+        save_schedule(make_schedule(), filename)
+    # A non-cooperating editor can legitimately store an empty schedule.
+    external = b'{"schema_version":1,"members":[],"availability":[],"allocations":[]}\n'
+
+    def change(planner):
+        if operation == "remove":
+            filename.unlink()
+        elif operation == "replace":
+            replacement = tmp_path / "replacement.json"
+            replacement.write_bytes(external)
+            replacement.replace(filename)
+        else:
+            filename.write_bytes(external)
+        planner.adicionar_membro(Membro("Pessoa Sintética"))
+
+    with pytest.raises(ValueError, match="escala alterada durante a gravação"):
+        update_schedule(change, filename)
+    if operation == "remove":
+        assert not filename.exists()
+    else:
+        assert filename.read_bytes() == external
+    assert not list(tmp_path.glob(".escala-*.tmp"))
+
+
+def test_update_preserves_external_edit_during_staging(tmp_path, monkeypatch):
+    from escala_equipes import storage
+
+    filename = tmp_path / "schedule.json"
+    save_schedule(make_schedule(), filename)
+    external = b'{"schema_version":1,"members":[],"availability":[],"allocations":[]}\n'
+    fsync = storage.os.fsync
+
+    def sync_then_edit(fd):
+        fsync(fd)
+        filename.write_bytes(external)
+
+    monkeypatch.setattr(storage.os, "fsync", sync_then_edit)
+    with pytest.raises(ValueError, match="escala alterada durante a gravação"):
+        storage.update_schedule(lambda planner: planner.adicionar_membro(Membro("Pessoa Sintética")), filename)
+    assert filename.read_bytes() == external
+    assert not list(tmp_path.glob(".escala-*.tmp"))
