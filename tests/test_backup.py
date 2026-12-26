@@ -82,3 +82,35 @@ def test_verify_refuses_missing_invalid_or_ambiguous_snapshot(tmp_path, payload)
     else:
         assert src.read_bytes() == payload
         assert list(tmp_path.iterdir()) == [src]
+
+
+def test_verify_strict_schema_refuses_unknown_fields_without_writing(tmp_path):
+    src = tmp_path / "schedule.json"
+    assert cli(src, "add-member", "Ficticio").returncode == 0
+    data = json.loads(src.read_bytes())
+    # Snapshot understood by queries but not safe for lossy reserialization.
+    for root_extension in (True, False):
+        payload = json.loads(json.dumps(data))
+        if root_extension:
+            payload["opaque-fixture"] = {"value": 1}
+        else:
+            payload["members"][0]["opaque-fixture"] = 1
+        src.write_text(json.dumps(payload), encoding="utf-8")
+        before = src.read_bytes()
+        entries = sorted(p.name for p in tmp_path.iterdir())
+        assert cli(src, "verify").returncode == 0
+        result = cli(src, "verify", "--strict-schema")
+        assert result.returncode == 2 and result.stdout == ""
+        assert "campos desconhecidos" in result.stderr
+        assert "opaque-fixture" not in result.stderr
+        assert src.read_bytes() == before
+        assert sorted(p.name for p in tmp_path.iterdir()) == entries
+
+
+def test_verify_strict_schema_valid_snapshot_no_lock(tmp_path):
+    src = tmp_path / "schedule.json"
+    src.write_bytes(b'{"schema_version":1,"members":[],"availability":[],"allocations":[]}\n')
+    before = src.read_bytes()
+    result = cli(src, "verify", "--strict-schema")
+    assert result.returncode == 0, result.stderr
+    assert src.read_bytes() == before and list(tmp_path.iterdir()) == [src]
