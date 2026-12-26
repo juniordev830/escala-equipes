@@ -121,7 +121,9 @@ def parser() -> argparse.ArgumentParser:
                                help="omitir dias sem alocações")
     backup = actions.add_parser("backup", help="copiar snapshot validado para arquivo novo")
     backup.add_argument("destination", type=Path)
-    actions.add_parser("verify", help="validar snapshot existente sem criar ou alterar arquivos")
+    verify = actions.add_parser("verify", help="validar snapshot existente sem criar ou alterar arquivos")
+    verify.add_argument("--strict-schema", action="store_true",
+                        help="recusar campos desconhecidos, como nas alterações")
     return root
 
 
@@ -144,7 +146,7 @@ def run(argv: list[str] | None = None) -> int:
             backup_schedule(args.destination, args.file)
             _print_text("Backup validado; origem preservada.")
         elif args.command == "verify":
-            verify_schedule(args.file)
+            verify_schedule(args.file, strict_schema=args.strict_schema)
             _print_text("Escala validada; nenhum arquivo criado ou alterado.")
         elif args.command == "add-member":
             skills = tuple(

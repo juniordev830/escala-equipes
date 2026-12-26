@@ -37,6 +37,11 @@ e os registros de um snapshot existente, sem criar trava ou saída em arquivo.
 A ausência do arquivo é uma falha, não uma escala vazia. Não é uma garantia
 de restauração futura, nem uma autenticação do conteúdo. Use um diretório
 privado e confiável, sem gravações concorrentes.
+Para investigar uma possível incompatibilidade de esquema antes de editar,
+acrescente `--strict-schema`. A opção recusa campos desconhecidos na raiz e
+nos registros, sem regravar a cópia nem exigir trava. Sem a opção, a verificação
+continua tolerando extensões. Não certifica gravabilidade, permissões, aliases,
+nem alterações futuras; a operação de escrita realiza suas próprias verificações.
 
 `python -m escala_equipes.cli --file escala.json backup copia.json` copia
 os bytes validados, inclusive campos adicionais, para destino novo numa

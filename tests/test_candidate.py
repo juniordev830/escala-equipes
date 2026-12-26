@@ -40,6 +40,7 @@ def test_candidate_reproducible_and_cli_extracted(tmp_path):
     cli(data, "backup", str(backup))
     entries = set(tmp_path.iterdir())
     assert cli(backup, "verify").strip() == "Escala validada; nenhum arquivo criado ou alterado."
+    assert cli(backup, "verify", "--strict-schema").strip() == "Escala validada; nenhum arquivo criado ou alterado."
     assert set(tmp_path.iterdir()) == entries
     assert data.read_bytes() == backup.read_bytes() == original
     cli(data, "cancel", "sample")

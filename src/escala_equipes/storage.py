@@ -164,9 +164,12 @@ def _read_snapshot(target: Path, *, single_link: bool = False) -> bytes:
         return source.read(MAX_BYTES + 1)
 
 
-def verify_schedule(path: Path | None = None) -> None:
-    """Validate an existing snapshot, without opening a lock or writing."""
-    _decode_snapshot(_read_snapshot(path if path is not None else default_path()))
+def verify_schedule(path: Path | None = None, *, strict_schema: bool = False) -> None:
+    """Validate an existing snapshot, optionally rejecting unknown schema fields."""
+    _decode_snapshot(
+        _read_snapshot(path if path is not None else default_path()),
+        require_known_fields=strict_schema,
+    )
 
 
 def backup_schedule(destination: Path, path: Path | None = None) -> None:

@@ -39,7 +39,7 @@ flowchart TD
         planner -->|verifica conflitos| legacy
     end
     subgraph storage["Persistência local"]
-        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule"]
+        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
         write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup validado<br/>storage.py · backup_schedule"]
@@ -259,6 +259,10 @@ travas: `python -m escala_equipes.cli --file copia.json verify`. O comando
 recusa arquivos ausentes ou inválidos, não imprime dados do cadastro e
 retorna código 2 em caso de falha. A validação é pontual, aceita extensões
 desconhecidas preservadas pelo backup e não confirma permissões de escrita.
+Antes de editar uma cópia, use `verify --strict-schema` para também recusar
+campos desconhecidos, assim como os comandos de alteração. A verificação
+estrita não grava nem bloqueia o arquivo, e não certifica permissões,
+ausência de aliases ou sucesso de uma gravação futura.
 
 Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
 ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)
