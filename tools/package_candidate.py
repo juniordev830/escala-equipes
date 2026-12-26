@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
 FILES = (
     "README.md", "pyproject.toml", "docs/CANDIDATO.md",
     "docs/ENGENHARIA_REVERSA.md", "docs/GUIA_DE_VALIDACAO.md",
@@ -30,21 +31,42 @@ def build(destination: Path) -> str:
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("arquivo permitido deve ser regular e sem links físicos")
-            entries[name] = source.read()
+            if info.st_size > MAX_SOURCE_BYTES:
+                raise ValueError("arquivo permitido excede 2 MiB")
+            data = source.read(MAX_SOURCE_BYTES + 1)
+            if len(data) > MAX_SOURCE_BYTES:
+                raise ValueError("arquivo permitido excede 2 MiB")
+            entries[name] = data
     entries["MANIFEST.json"] = (json.dumps({
         "version": "0.1.1", "status": "internal-source-candidate",
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()},
     }, indent=2, sort_keys=True) + "\n").encode()
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     # Private permissions are requested at creation, not after bytes are written.
-    with os.fdopen(os.open(destination, flags, 0o600), "wb") as output:
-        with ZipFile(output, "w") as bundle:
-            for name, data in sorted(entries.items()):
-                info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-                info.create_system = 3
-                info.external_attr = 0o100644 << 16
-                bundle.writestr(info, data)
-    return hashlib.sha256(destination.read_bytes()).hexdigest()
+    created = None
+    try:
+        with os.fdopen(os.open(destination, flags, 0o600), "w+b") as output:
+            created = os.fstat(output.fileno())
+            with ZipFile(output, "w") as bundle:
+                for name, data in sorted(entries.items()):
+                    info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    bundle.writestr(info, data)
+            output.seek(0)
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: output.read(64 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except BaseException:
+        # Preserve other files and the original error. Requires trusted parent.
+        if created is not None:
+            try:
+                if os.path.samestat(created, destination.lstat()):
+                    destination.unlink()
+            except OSError:
+                pass
+        raise
 
 
 if __name__ == "__main__":

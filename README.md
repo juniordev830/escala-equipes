@@ -256,5 +256,6 @@ Mantido por [João Junior](https://github.com/juniordev830).
 
 Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
 ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)
-descreve o formato, a recuperação, o pacote reproduzível, as medições e as
+descreve o formato, a recuperação, o pacote reproduzível (fontes de até 2 MiB,
+limpeza de ZIP incompleto quando possível), as medições e as
 limitações de privacidade e direitos de distribuição.
