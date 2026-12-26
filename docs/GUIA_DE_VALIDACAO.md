@@ -41,3 +41,7 @@ na API, preservando os bytes e permitindo recuperação por backup. Os testes
 de pacote verificam permissões POSIX privadas (0600 ou mais restritivas),
 criação exclusiva e recusa de fontes com links físicos. A CLI extraída
 repete a recusa de edição por alias. Os testes usam somente dados fictícios.
+
+O comando `verify` usa a mesma validação do backup, sem criar destino.
+Os testes cobrem arquivo existente, ausência, JSON inválido, chaves duplicadas
+e limite de 1 MB, e comparam bytes, entradas do diretório e mtime.

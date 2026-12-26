@@ -14,7 +14,7 @@ import sys
 from .planning import (
     Alocacao, Demanda, Disponibilidade, Membro,
 )
-from .storage import backup_schedule, load_schedule, update_schedule
+from .storage import backup_schedule, load_schedule, update_schedule, verify_schedule
 
 
 def _print_text(message: str, *, error: bool = False) -> None:
@@ -121,6 +121,7 @@ def parser() -> argparse.ArgumentParser:
                                help="omitir dias sem alocações")
     backup = actions.add_parser("backup", help="copiar snapshot validado para arquivo novo")
     backup.add_argument("destination", type=Path)
+    actions.add_parser("verify", help="validar snapshot existente sem criar ou alterar arquivos")
     return root
 
 
@@ -142,6 +143,9 @@ def run(argv: list[str] | None = None) -> int:
         if args.command == "backup":
             backup_schedule(args.destination, args.file)
             _print_text("Backup validado; origem preservada.")
+        elif args.command == "verify":
+            verify_schedule(args.file)
+            _print_text("Escala validada; nenhum arquivo criado ou alterado.")
         elif args.command == "add-member":
             skills = tuple(
                 skill.strip() for skill in args.skills.split(",") if skill.strip()

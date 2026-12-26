@@ -32,6 +32,12 @@ após aquecimento, sem representar latência de produção.
 
 ## Backup e reversão
 
+`python -m escala_equipes.cli --file copia.json verify` verifica a estrutura
+e os registros de um snapshot existente, sem criar trava ou saída em arquivo.
+A ausência do arquivo é uma falha, não uma escala vazia. Não é uma garantia
+de restauração futura, nem uma autenticação do conteúdo. Use um diretório
+privado e confiável, sem gravações concorrentes.
+
 `python -m escala_equipes.cli --file escala.json backup copia.json` copia
 os bytes validados, inclusive campos adicionais, para destino novo numa
 pasta existente, sem alterar a origem. Usa link físico após sincronização
