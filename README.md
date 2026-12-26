@@ -40,12 +40,12 @@ flowchart TD
     end
     subgraph storage["Persistência local"]
         read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule"]
-        write["Alteração sob bloqueio<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
+        write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup validado<br/>storage.py · backup_schedule"]
         read -->|lê| json
         read -->|valida bytes| backup
-        write -->|lê e substitui atomicamente| json
+        write -->|confere e substitui atomicamente| json
     end
     cli -->|consulta e prévia| read
     cli -->|cadastro e alteração| write
@@ -214,7 +214,13 @@ com dados de colaboradores acessível pelo outro nome. Consultas, simulações
 e backup permanecem somente leitura, inclusive para catálogos com aliases.
 Se precisar editar, use um backup independente em destino novo; a operação
 não remove nomes antigos nem seus dados. Use um único caminho confiável para
-cada escala. A inspeção não é atômica contra mudanças hostis no diretório.
+cada escala. Antes de substituir o JSON, `update_schedule` compara os bytes
+atuais com os lidos sob a trava; criação, remoção ou edição externa já
+observável interrompe a gravação. Confira os dados antes de repetir.
+A comparação e a substituição não são uma operação atômica: use a trava
+em todos os escritores, não edite o arquivo ativo por fora. A API de baixo
+nível `save_schedule` continua destinada à substituição deliberada do
+arquivo. A inspeção não é atômica contra mudanças hostis no diretório.
 Veja os [critérios da gravação concorrente](docs/specs/gravacao-concorrente.md).
 
 ## Simular uma alocação

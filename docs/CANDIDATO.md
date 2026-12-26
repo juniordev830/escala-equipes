@@ -35,6 +35,10 @@ do temporário; se o sistema de arquivos não permitir, falha sem substituir
 o destino. Consulte a cópia apontando `--file copia.json`. Para reverter,
 preserve a cópia e os fontes da versão anterior; esquema 1 permanece.
 Não edite nem restaure o arquivo ativo enquanto houver outros processos.
+O comando de alteração compara os bytes lidos sob a trava com os bytes
+atuais imediatamente antes de substituir o catálogo; se divergirem, recusa
+a gravação. Ainda existe uma janela entre a conferência e a troca de nome,
+portanto a trava cooperativa continua necessária.
 
 A CLI recusa links simbólicos finais e arquivos não regulares, inclusive
 para a trava. Catálogos com múltiplos links físicos podem ser consultados

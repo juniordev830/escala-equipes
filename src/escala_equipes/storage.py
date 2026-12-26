@@ -33,9 +33,16 @@ def default_path() -> Path:
 
 
 def save_schedule(planner: Escalador, path: Path | None = None) -> int:
+    target = path if path is not None else default_path()
+    return _save_schedule(planner, target)
+
+
+def _save_schedule(
+    planner: Escalador, target: Path, *,
+    before_replace: Callable[[], None] | None = None,
+) -> int:
     if not isinstance(planner, Escalador):
         raise ValueError("planejador inválido")
-    target = path if path is not None else default_path()
     payload = {
         "schema_version": SCHEMA_VERSION,
         "members": [
@@ -66,11 +73,14 @@ def save_schedule(planner: Escalador, path: Path | None = None) -> int:
     if len(data) > MAX_BYTES:
         raise ValueError("arquivo de escala ultrapassa 1 MB")
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _publish(data, target, replace=True)
+    _publish(data, target, replace=True, before_replace=before_replace)
     return len(planner.alocacoes)
 
 
-def _publish(data: bytes, target: Path, *, replace: bool) -> None:
+def _publish(
+    data: bytes, target: Path, *, replace: bool,
+    before_replace: Callable[[], None] | None = None,
+) -> None:
     temporary = None
     try:
         with NamedTemporaryFile(
@@ -84,6 +94,8 @@ def _publish(data: bytes, target: Path, *, replace: bool) -> None:
             os.fsync(output.fileno())
         if replace:
             _check_regular(target, missing_ok=True, single_link=True)
+            if before_replace is not None:
+                before_replace()
             os.replace(temporary, target)
         else:
             os.link(temporary, target)
@@ -266,7 +278,23 @@ def update_schedule(
     target = requested.parent.resolve() / requested.name
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with _writer_lock(target):
-        planner = _load_snapshot(target, require_known_fields=True)
+        original = _read_optional_snapshot(target)
+        planner = (_decode_snapshot(original, require_known_fields=True)
+                   if original is not None else Escalador())
         result = change(planner)
-        save_schedule(planner, target)
+
+        def verify_snapshot() -> None:
+            if _read_optional_snapshot(target) != original:
+                raise ValueError("escala alterada durante a gravação; confira os dados e tente novamente")
+
+        _save_schedule(planner, target, before_replace=verify_snapshot)
         return result
+
+
+def _read_optional_snapshot(target: Path) -> bytes | None:
+    # The read is bounded and distinguishes absence from a valid empty schedule.
+    # This check cannot make replacement atomic against non-cooperating writers.
+    try:
+        return _read_snapshot(target, single_link=True)
+    except FileNotFoundError:
+        return None
