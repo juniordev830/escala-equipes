@@ -53,3 +53,32 @@ def test_nonregular_snapshot_and_lock_refused(tmp_path):
     (tmp_path / ".other.json.lock").symlink_to(src)
     assert cli(other, "add-member", "Other").returncode == 2
     assert not other.exists() and src.read_bytes() == previous
+
+
+def test_verify_existing_snapshot_is_read_only(tmp_path):
+    src = tmp_path / "schedule.json"
+    original = b'{"schema_version":1,"members":[],"availability":[],"allocations":[],"future":{"opaque":1}}\n'
+    src.write_bytes(original)
+    before = src.stat().st_mtime_ns
+    result = cli(src, "verify")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "Escala validada; nenhum arquivo criado ou alterado.\n"
+    assert src.read_bytes() == original and src.stat().st_mtime_ns == before
+    assert list(tmp_path.iterdir()) == [src]
+
+
+@pytest.mark.parametrize("payload", [None, b"{invalid", b'{"schema_version":1,"schema_version":1,"members":[],"availability":[],"allocations":[]}', b"x" * 1_000_001])
+def test_verify_refuses_missing_invalid_or_ambiguous_snapshot(tmp_path, payload):
+    src = tmp_path / "private-source.json"
+    if payload is not None:
+        src.write_bytes(payload)
+    result = cli(src, "verify")
+    assert result.returncode == 2 and result.stdout == ""
+    assert "private-source" not in result.stderr
+    assert "Erro:" in result.stderr
+    if payload is None:
+        assert not src.exists()
+        assert not list(tmp_path.iterdir())
+    else:
+        assert src.read_bytes() == payload
+        assert list(tmp_path.iterdir()) == [src]

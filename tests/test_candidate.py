@@ -38,6 +38,9 @@ def test_candidate_reproducible_and_cli_extracted(tmp_path):
     cli(data, "assign", "sample", "2026-12-24T09:00", "2026-12-24T11:00", "--skill", "qa")
     original = data.read_bytes()
     cli(data, "backup", str(backup))
+    entries = set(tmp_path.iterdir())
+    assert cli(backup, "verify").strip() == "Escala validada; nenhum arquivo criado ou alterado."
+    assert set(tmp_path.iterdir()) == entries
     assert data.read_bytes() == backup.read_bytes() == original
     cli(data, "cancel", "sample")
     report = json.loads(cli(backup, "summary", "2026-12-24", "--format", "json"))

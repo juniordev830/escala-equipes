@@ -39,7 +39,7 @@ flowchart TD
         planner -->|verifica conflitos| legacy
     end
     subgraph storage["Persistência local"]
-        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule"]
+        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule"]
         write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup validado<br/>storage.py · backup_schedule"]
@@ -47,7 +47,7 @@ flowchart TD
         read -->|valida bytes| backup
         write -->|confere e substitui atomicamente| json
     end
-    cli -->|consulta e prévia| read
+    cli -->|consulta, prévia e verify| read
     cli -->|cadastro e alteração| write
     cli -->|cópia exclusiva| backup
     read -->|restaura o planejador| planner
@@ -253,6 +253,12 @@ Como faria um teste distinguir falta de pessoal habilitado de conflito de agenda
 Mantido por [João Junior](https://github.com/juniordev830).
 
 ## Candidato interno e recuperação
+
+Use `verify` para validar um snapshot existente sem copiar, alterar ou criar
+travas: `python -m escala_equipes.cli --file copia.json verify`. O comando
+recusa arquivos ausentes ou inválidos, não imprime dados do cadastro e
+retorna código 2 em caso de falha. A validação é pontual, aceita extensões
+desconhecidas preservadas pelo backup e não confirma permissões de escrita.
 
 Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
 ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)
