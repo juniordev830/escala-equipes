@@ -104,3 +104,82 @@ def test_candidate_rejects_hardlinked_source_file(tmp_path, monkeypatch):
         build(output)
     assert not output.exists()
     assert original.read_text(encoding="utf-8") == "synthetic payload; not part of source"
+
+
+def test_candidate_rejects_oversized_source_before_creating_zip(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    source = tmp_path / "fixture.txt"
+    source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    monkeypatch.setitem(build.__globals__, "ROOT", tmp_path)
+    monkeypatch.setitem(build.__globals__, "FILES", ("fixture.txt",))
+    output = tmp_path / "candidate.zip"
+    with pytest.raises(ValueError, match="2 MiB"):
+        build(output)
+    assert not output.exists()
+    source.write_bytes(b"x" * (2 * 1024 * 1024))
+    build(output)
+    with ZipFile(output) as archive:
+        assert len(archive.read("fixture.txt")) == 2 * 1024 * 1024
+
+
+def test_candidate_write_failure_preserves_other_files_and_allows_retry(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    output = tmp_path / "candidate.zip"
+    previous = tmp_path / "previous.zip"
+    previous.write_bytes(b"previous")
+    def fail(*args, **kwargs):
+        raise OSError("synthetic write failure")
+    with monkeypatch.context() as patch:
+        patch.setattr(ZipFile, "writestr", fail)
+        with pytest.raises(OSError, match="synthetic"):
+            build(output)
+    assert not output.exists()
+    assert previous.read_bytes() == b"previous"
+    build(output)
+    with ZipFile(output) as archive:
+        assert archive.testzip() is None
+
+
+def test_candidate_rejects_growth_beyond_reported_size(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    source = tmp_path / "fixture.txt"
+    source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    stale = list(source.stat())
+    stale[6] = 1
+    monkeypatch.setitem(build.__globals__, "ROOT", tmp_path)
+    monkeypatch.setitem(build.__globals__, "FILES", ("fixture.txt",))
+    output = tmp_path / "candidate.zip"
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", lambda _: os.stat_result(stale))
+        with pytest.raises(ValueError, match="2 MiB"):
+            build(output)
+    assert not output.exists()
+
+
+def test_candidate_failed_write_preserves_substituted_destination(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    if os.name != "posix":
+        pytest.skip("POSIX permits replacement of an open file")
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    output = tmp_path / "candidate.zip"
+    replacement = tmp_path / "replacement.zip"
+    replacement.write_bytes(b"replacement")
+    def fail(*args, **kwargs):
+        replacement.replace(output)
+        raise OSError("synthetic replacement")
+    with monkeypatch.context() as patch:
+        patch.setattr(ZipFile, "writestr", fail)
+        with pytest.raises(OSError, match="synthetic"):
+            build(output)
+    assert output.read_bytes() == b"replacement"

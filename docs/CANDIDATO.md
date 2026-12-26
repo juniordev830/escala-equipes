@@ -18,7 +18,11 @@ Não há dependências de runtime a instalar. O manifesto registra SHA-256 de
 cada arquivo; duas gerações dos mesmos fontes são idênticas. O destino do
 ZIP deve ser inexistente. Novos ZIPs POSIX são criados exclusivamente
 com modo 0600 ou mais restritivo, e o empacotador recusa arquivos fonte com
-links simbólicos ou físicos. Use checkout e pasta de saída confiáveis, e
+links simbólicos ou físicos. Cada fonte é limitada a 2 MiB, inclusive
+na leitura real, antes da criação do ZIP. Se a gravação falhar, a receita
+tenta remover apenas o arquivo incompleto que criou, sem substituir
+pacotes anteriores; a verificação de identidade e remoção não são atômicas.
+Use checkout e pasta de saída confiáveis, e
 ACL adequadas no Windows. O teste de pacote no clone verifica dois ZIPs,
 manifesto e CLI extraída com exemplo fictício de escala, backup, recuperação
 e recusa de alteração por múltiplos links físicos quando suportados.
