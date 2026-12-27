@@ -42,7 +42,7 @@ flowchart TD
         read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
         write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
-        backup["Backup validado<br/>storage.py · backup_schedule"]
+        backup["Backup JSON estrito validado<br/>storage.py · backup_schedule"]
         read -->|lê| json
         read -->|valida bytes| backup
         write -->|confere e substitui atomicamente| json
@@ -263,6 +263,8 @@ Antes de editar uma cópia, use `verify --strict-schema` para também recusar
 campos desconhecidos, assim como os comandos de alteração. A verificação
 estrita não grava nem bloqueia o arquivo, e não certifica permissões,
 ausência de aliases ou sucesso de uma gravação futura.
+
+A leitura, a validação e o backup recusam as constantes não padronizadas de JSON `NaN`, `Infinity` e `-Infinity`, inclusive dentro de campos de extensão. O erro não revela campos nem modifica a origem ou cria cópia.
 
 Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
 ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)

@@ -45,3 +45,5 @@ repete a recusa de edição por alias. Os testes usam somente dados fictícios.
 O comando `verify` usa a mesma validação do backup, sem criar destino.
 Os testes cobrem arquivo existente, ausência, JSON inválido, chaves duplicadas
 e limite de 1 MB, e comparam bytes, entradas do diretório e mtime.
+
+- Verificar que constantes não JSON (`NaN`, `Infinity`, `-Infinity`) em campos de extensão são recusadas em leitura, validação e backup sem alterar o arquivo ou gerar cópia.
