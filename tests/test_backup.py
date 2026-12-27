@@ -114,3 +114,19 @@ def test_verify_strict_schema_valid_snapshot_no_lock(tmp_path):
     result = cli(src, "verify", "--strict-schema")
     assert result.returncode == 0, result.stderr
     assert src.read_bytes() == before and list(tmp_path.iterdir()) == [src]
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_verify_and_backup_reject_nonstandard_json_constants(tmp_path, constant):
+    src, dst = tmp_path / "schedule.json", tmp_path / "backup.json"
+    # Python's decoder accepts these extensions by default, but JSON does not.
+    original = ('{"schema_version":1,"members":[],"availability":[],"allocations":[],'
+                '"future":{"private-field":' + constant + '}}').encode()
+    src.write_bytes(original)
+    for command in (("verify",), ("backup", str(dst)), ("list",)):
+        result = cli(src, *command)
+        assert result.returncode == 2 and result.stdout == ""
+        assert result.stderr == "Erro: JSON de escala inválido\n"
+        assert src.read_bytes() == original
+        assert not dst.exists()
+    assert list(tmp_path.iterdir()) == [src]

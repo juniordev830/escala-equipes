@@ -118,6 +118,11 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def _reject_json_constant(_: str) -> None:
+    # NaN and infinities are Python decoder extensions, not JSON syntax.
+    raise ValueError("JSON de escala inválido")
+
+
 def _check_regular(
     path: Path, *, missing_ok: bool = False, single_link: bool = False,
 ) -> None:
@@ -191,7 +196,10 @@ def _decode_snapshot(raw: bytes, *, require_known_fields: bool = False) -> Escal
     if len(raw) > MAX_BYTES:
         raise ValueError("arquivo de escala ultrapassa 1 MB")
     try:
-        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+        data = json.loads(
+            raw.decode("utf-8"), object_pairs_hook=_unique_object,
+            parse_constant=_reject_json_constant,
+        )
     except (ValueError, RecursionError) as error:
         raise ValueError("JSON de escala inválido") from error
 
