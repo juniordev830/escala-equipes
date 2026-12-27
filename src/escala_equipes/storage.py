@@ -164,9 +164,32 @@ def _open_regular(path: Path, flags: int, *, single_link: bool = False) -> int:
         raise
 
 
+def _snapshot_identity(info: os.stat_result) -> tuple[int, ...]:
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
 def _read_snapshot(target: Path, *, single_link: bool = False) -> bytes:
-    with os.fdopen(_open_regular(target, os.O_RDONLY, single_link=single_link), "rb") as source:
-        return source.read(MAX_BYTES + 1)
+    before = os.lstat(target)
+    changed = "origem alterada durante a leitura; confira os dados e tente novamente"
+    try:
+        with os.fdopen(_open_regular(target, os.O_RDONLY, single_link=single_link), "rb") as source:
+            opened = os.fstat(source.fileno())
+            if _snapshot_identity(before) != _snapshot_identity(opened):
+                raise ValueError(changed)
+            raw = source.read(MAX_BYTES + 1)
+            after = os.fstat(source.fileno())
+            current = os.lstat(target)
+            if (_snapshot_identity(opened) != _snapshot_identity(after)
+                    or _snapshot_identity(after) != _snapshot_identity(current)):
+                raise ValueError(changed)
+            if len(raw) != min(opened.st_size, MAX_BYTES + 1):
+                raise ValueError(changed)
+            return raw
+    except FileNotFoundError:
+        # Only an initially absent path is a new schedule. A disappearing
+        # existing file must not be interpreted as an empty catalog.
+        raise ValueError(changed) from None
 
 
 def verify_schedule(path: Path | None = None, *, strict_schema: bool = False) -> None:
