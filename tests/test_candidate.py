@@ -156,17 +156,29 @@ def test_candidate_rejects_growth_beyond_reported_size(tmp_path, monkeypatch):
 
     build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
     source = tmp_path / "fixture.txt"
-    source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
-    stale = list(source.stat())
-    stale[6] = 1
-    monkeypatch.setitem(build.__globals__, "ROOT", tmp_path)
+    limit = 2 * 1024 * 1024
+    source.write_bytes(b"x" * limit)
+    monkeypatch.setitem(build.__globals__, "ROOT", tmp_path.resolve())
     monkeypatch.setitem(build.__globals__, "FILES", ("fixture.txt",))
     output = tmp_path / "candidate.zip"
+    original_fstat = os.fstat
+    grew = False
+
+    def grow_after_stat(fd):
+        nonlocal grew
+        info = original_fstat(fd)
+        if not grew:
+            grew = True
+            with source.open("ab") as writer:
+                writer.write(b"x")
+        return info
+
     with monkeypatch.context() as patch:
-        patch.setattr(os, "fstat", lambda _: os.stat_result(stale))
+        patch.setattr(os, "fstat", grow_after_stat)
         with pytest.raises(ValueError, match="2 MiB"):
             build(output)
     assert not output.exists()
+    assert source.stat().st_size == limit + 1
 
 
 def test_candidate_failed_write_preserves_substituted_destination(tmp_path, monkeypatch):
@@ -187,3 +199,60 @@ def test_candidate_failed_write_preserves_substituted_destination(tmp_path, monk
         with pytest.raises(OSError, match="synthetic"):
             build(output)
     assert output.read_bytes() == b"replacement"
+
+
+def test_candidate_rejects_change_to_source_already_collected(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    checkout = tmp_path.resolve() / "checkout"
+    checkout.mkdir()
+    first = checkout / "first.txt"
+    second = checkout / "second.txt"
+    first.write_bytes(b"synthetic first v1")
+    second.write_bytes(b"synthetic second v1")
+    monkeypatch.setitem(build.__globals__, "ROOT", checkout)
+    monkeypatch.setitem(build.__globals__, "FILES", ("first.txt", "second.txt"))
+    output = tmp_path / "candidate.zip"
+    original_open = os.open
+
+    def open_next(path, flags, *args, **kwargs):
+        if path == second:
+            first.write_bytes(b"synthetic first revised v2")
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", open_next)
+    with pytest.raises(ValueError, match="alterad"):
+        build(output)
+    assert not output.exists()
+    assert first.read_bytes() == b"synthetic first revised v2"
+    assert second.read_bytes() == b"synthetic second v1"
+
+
+def test_candidate_rejects_replaced_source_at_open(tmp_path, monkeypatch):
+    import runpy
+    import pytest
+
+    build = runpy.run_path(str(ROOT / "tools/package_candidate.py"))["build"]
+    checkout = tmp_path.resolve() / "checkout"
+    checkout.mkdir()
+    source = checkout / "source.txt"
+    replacement = checkout / "replacement.txt"
+    source.write_bytes(b"synthetic v1")
+    replacement.write_bytes(b"synthetic v2")
+    monkeypatch.setitem(build.__globals__, "ROOT", checkout)
+    monkeypatch.setitem(build.__globals__, "FILES", ("source.txt",))
+    output = tmp_path / "candidate.zip"
+    original_open = os.open
+
+    def replace_before_open(path, flags, *args, **kwargs):
+        if path == source:
+            replacement.replace(source)
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", replace_before_open)
+    with pytest.raises(ValueError, match="alterad"):
+        build(output)
+    assert not output.exists()
+    assert source.read_bytes() == b"synthetic v2"

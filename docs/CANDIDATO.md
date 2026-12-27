@@ -19,7 +19,14 @@ cada arquivo; duas gerações dos mesmos fontes são idênticas. O destino do
 ZIP deve ser inexistente. Novos ZIPs POSIX são criados exclusivamente
 com modo 0600 ou mais restritivo, e o empacotador recusa arquivos fonte com
 links simbólicos ou físicos. Cada fonte é limitada a 2 MiB, inclusive
-na leitura real, antes da criação do ZIP. Se a gravação falhar, a receita
+na leitura real, antes da criação do ZIP. A coleta compara identidade,
+links, tamanho e datas de modificação entre o caminho e o descritor;
+verifica também as fontes já lidas antes de criar o destino exclusivo.
+Em Windows, usa a data de criação nas comparações entre APIs quando
+disponível e mantém ctime dentro de cada API, como na leitura de snapshots.
+Alterações detectadas abortam a coleta sem criar o pacote. Não equivale
+a um snapshot atômico de fontes: mantenha o checkout estável, sem edição
+simultânea. Se a gravação falhar, a receita
 tenta remover apenas o arquivo incompleto que criou, sem substituir
 pacotes anteriores; a verificação de identidade e remoção não são atômicas.
 Use checkout e pasta de saída confiáveis, e
