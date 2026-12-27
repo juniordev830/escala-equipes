@@ -36,7 +36,7 @@ flowchart TD
     subgraph domain["Regras de escala"]
         planner["Alocação, prévia e consulta<br/>src/escala_equipes/planning.py"]
         legacy["API original de conflitos<br/>src/escala_equipes/core.py"]
-        planner -->|verifica conflitos| legacy
+        planner -->|conflitos por pessoa e dia nos resumos| legacy
     end
     subgraph storage["Persistência local"]
         read["Leitura limitada, origem conferida e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
@@ -145,7 +145,10 @@ Para exportar apenas os totais, use
 O JSON informa `dia`, `pessoas`, `turnos`, `horas` (com até duas casas
 decimais) e `conflitos` (contagem global da escala, como no resumo em texto).
 Não inclui nomes ou códigos de demandas e não modifica o arquivo de escala.
-Sem `--format`, o resumo permanece em texto.
+Sem `--format`, o resumo permanece em texto. Para a contagem global,
+os pares são verificados por pessoa e dia (turnos locais, sem meia-noite);
+assim, o resumo não impõe o limite de 2.000 itens da enumeração legada
+a toda a escala. Os limites do JSON e da API de enumeração permanecem.
 
 Para planejar a semana, use
 `python -m escala_equipes.cli summary-week 2027-01-01`.

@@ -548,3 +548,41 @@ def test_cancel_preview_does_not_change_schedule(tmp_path):
     assert storage.read_bytes() == before
     assert cli(storage, "cancel", "suporte").returncode == 0
     assert json.loads(cli(storage, "list", "--format", "json").stdout) == []
+
+
+def test_global_summary_accepts_large_valid_schedule(tmp_path):
+    # 21 synthetic days × 100 distinct 1-hour slots: more than the legacy
+    # conflict enumeration cap, but still comfortably within the JSON limit.
+    from datetime import date, timedelta
+
+    storage = tmp_path / "large.json"
+    members = [{"name": f"Fixture-{i}", "weekly_hours": 40,
+                "daily_hours": 8, "skills": []} for i in range(100)]
+    availability = []
+    allocations = []
+    for offset in range(21):
+        day = (date(2026, 12, 1) + timedelta(days=offset)).isoformat()
+        for i, member in enumerate(members):
+            name = member["name"]
+            period = {"name": name, "start": f"{day}T08:00:00",
+                      "end": f"{day}T09:00:00"}
+            availability.append(period)
+            allocations.append({**period, "code": f"fixture-{offset}-{i}"})
+    original = json.dumps({"schema_version": 1, "members": members,
+                           "availability": availability, "allocations": allocations}).encode()
+    assert len(original) < 1_000_000
+    storage.write_bytes(original)
+    for args in (
+        ("summary", "2026-12-01", "--format", "json"),
+        ("summary-range", "2026-12-01", "2026-12-02"),
+        ("summary-week", "2026-12-01"),
+    ):
+        result = cli(storage, *args)
+        assert result.returncode == 0, result.stderr
+        report = json.loads(result.stdout)
+        reports = report if isinstance(report, list) else [report]
+        assert all(row["conflitos"] == 0 for row in reports)
+        selected = next(row for row in reports if row["dia"] == "2026-12-01")
+        assert selected == {"dia": "2026-12-01", "pessoas": 100,
+                            "turnos": 100, "horas": 100.0, "conflitos": 0}
+        assert storage.read_bytes() == original

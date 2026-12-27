@@ -47,3 +47,5 @@ Os testes cobrem arquivo existente, ausência, JSON inválido, chaves duplicadas
 e limite de 1 MB, e comparam bytes, entradas do diretório e mtime.
 
 - Verificar que constantes não JSON (`NaN`, `Infinity`, `-Infinity`) em campos de extensão são recusadas em leitura, validação e backup sem alterar o arquivo ou gerar cópia.
+
+- Validar resumos diário, semanal e por intervalo em um JSON fictício com 2.100 alocações válidas e tamanho inferior a 1 MB. Todos devem manter a contagem global de conflitos e totais diários corretos sem modificar o arquivo; a API legada de enumeração de pares mantém limite de 2.000 turnos.

@@ -325,6 +325,18 @@ class Escalador:
         ]
         return detectar_conflitos(turnos)
 
+    def _contar_conflitos(self) -> int:
+        # Allocations are local, same-day intervals. Only turns of the same
+        # person on the same date can overlap. Keep the legacy bounded pair
+        # enumeration for each group, not for the entire persisted schedule.
+        grupos: dict[tuple[str, date], list[Turno]] = {}
+        for item in self._alocacoes:
+            chave = (item.pessoa.casefold(), item.inicio.date())
+            grupos.setdefault(chave, []).append(
+                Turno(item.pessoa, item.inicio, item.fim)
+            )
+        return sum(len(detectar_conflitos(turnos)) for turnos in grupos.values())
+
     def resumo(self, dia: date) -> dict[str, object]:
         if not isinstance(dia, date) or isinstance(dia, datetime):
             raise ValueError("dia inválido")
@@ -338,5 +350,5 @@ class Escalador:
             "horas": round(sum(
                 (a.fim - a.inicio).total_seconds() / 3600 for a in selecionadas
             ), 2),
-            "conflitos": len(self.conflitos()),
+            "conflitos": self._contar_conflitos(),
         }
