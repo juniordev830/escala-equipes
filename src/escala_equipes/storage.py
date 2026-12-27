@@ -164,9 +164,37 @@ def _open_regular(path: Path, flags: int, *, single_link: bool = False) -> int:
         raise
 
 
+def _snapshot_identity(info: os.stat_result, *, mixed: bool = False) -> tuple[int, ...]:
+    # On Windows CPython can report creation time for path stat and change
+    # time for fstat (python/cpython#157671). Compare the common creation
+    # timestamp across APIs, but retain ctime for comparisons within each API.
+    timestamp = getattr(info, "st_birthtime_ns", info.st_ctime_ns) if mixed else info.st_ctime_ns
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_size,
+            info.st_mtime_ns, timestamp)
+
+
 def _read_snapshot(target: Path, *, single_link: bool = False) -> bytes:
-    with os.fdopen(_open_regular(target, os.O_RDONLY, single_link=single_link), "rb") as source:
-        return source.read(MAX_BYTES + 1)
+    before = os.lstat(target)
+    changed = "origem alterada durante a leitura; confira os dados e tente novamente"
+    try:
+        with os.fdopen(_open_regular(target, os.O_RDONLY, single_link=single_link), "rb") as source:
+            opened = os.fstat(source.fileno())
+            if _snapshot_identity(before, mixed=True) != _snapshot_identity(opened, mixed=True):
+                raise ValueError(changed)
+            raw = source.read(MAX_BYTES + 1)
+            after = os.fstat(source.fileno())
+            current = os.lstat(target)
+            if (_snapshot_identity(opened) != _snapshot_identity(after)
+                    or _snapshot_identity(before) != _snapshot_identity(current)
+                    or _snapshot_identity(after, mixed=True) != _snapshot_identity(current, mixed=True)):
+                raise ValueError(changed)
+            if len(raw) != min(opened.st_size, MAX_BYTES + 1):
+                raise ValueError(changed)
+            return raw
+    except FileNotFoundError:
+        # Only an initially absent path is a new schedule. A disappearing
+        # existing file must not be interpreted as an empty catalog.
+        raise ValueError(changed) from None
 
 
 def verify_schedule(path: Path | None = None, *, strict_schema: bool = False) -> None:

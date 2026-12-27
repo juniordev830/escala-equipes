@@ -50,6 +50,14 @@ do temporário; se o sistema de arquivos não permitir, falha sem substituir
 o destino. Consulte a cópia apontando `--file copia.json`. Para reverter,
 preserve a cópia e os fontes da versão anterior; esquema 1 permanece.
 Não edite nem restaure o arquivo ativo enquanto houver outros processos.
+A leitura compara identidade, tamanho, links e metadados da origem antes
+da abertura, no descritor antes e depois da leitura e no caminho final.
+Alterações detectadas abortam consultas, validação e backup sem publicar
+cópia; ausência inicial continua distinta do desaparecimento durante a leitura.
+No Windows, a comparação entre caminho e descritor usa a data de criação
+quando disponível, mantendo a verificação de ctime dentro de cada API
+([CPython #157671](https://github.com/python/cpython/issues/157671)).
+Não garante um snapshot atômico contra escritores externos.
 O comando de alteração compara os bytes lidos sob a trava com os bytes
 atuais imediatamente antes de substituir o catálogo; se divergirem, recusa
 a gravação. Ainda existe uma janela entre a conferência e a troca de nome,

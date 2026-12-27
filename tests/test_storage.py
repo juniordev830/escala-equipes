@@ -347,3 +347,132 @@ def test_update_preserves_external_edit_during_staging(tmp_path, monkeypatch):
         storage.update_schedule(lambda planner: planner.adicionar_membro(Membro("Pessoa Sintética")), filename)
     assert filename.read_bytes() == external
     assert not list(tmp_path.glob(".escala-*.tmp"))
+
+
+@pytest.mark.parametrize("operation", ["load", "verify", "backup"])
+def test_snapshot_rejects_path_replaced_before_open(tmp_path, monkeypatch, operation):
+    from escala_equipes import storage
+
+    source = tmp_path / "private-fixture.json"
+    backup = tmp_path / "backup.json"
+    save_schedule(make_schedule(), source)
+    replacement = tmp_path / "replacement.json"
+    save_schedule(Escalador(), replacement)
+    expected = replacement.read_bytes()
+    real_open = storage.os.open
+
+    def replace_then_open(path, *args, **kwargs):
+        if path == source:
+            replacement.replace(source)
+        return real_open(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "open", replace_then_open)
+        with pytest.raises(ValueError, match="origem alterada") as error:
+            if operation == "load":
+                load_schedule(source)
+            elif operation == "verify":
+                storage.verify_schedule(source)
+            else:
+                storage.backup_schedule(backup, source)
+    assert "private-fixture" not in str(error.value)
+    assert source.read_bytes() == expected and not backup.exists()
+    assert load_schedule(source).membros == ()
+
+
+def test_snapshot_rejects_change_during_read(tmp_path, monkeypatch):
+    import os
+    from escala_equipes import storage
+
+    if os.name != "posix":
+        pytest.skip("simulação POSIX de escrita concorrente")
+    source = tmp_path / "private-fixture.json"
+    backup = tmp_path / "backup.json"
+    save_schedule(make_schedule(), source)
+    original = source.read_bytes()
+    changed = original + b" "
+    identity = source.stat()
+    real_fstat = os.fstat
+    modified = False
+
+    def change_after_open(fd):
+        nonlocal modified
+        info = real_fstat(fd)
+        if not modified and os.path.samestat(info, identity):
+            modified = True
+            source.write_bytes(changed)
+        return info
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "fstat", change_after_open)
+        with pytest.raises(ValueError, match="origem alterada"):
+            storage.backup_schedule(backup, source)
+    assert modified and not backup.exists()
+    assert source.read_bytes() == changed
+    storage.backup_schedule(backup, source)
+    assert backup.read_bytes() == changed
+
+
+def test_disappearing_snapshot_is_not_an_empty_schedule(tmp_path, monkeypatch):
+    from escala_equipes import storage
+
+    source = tmp_path / "schedule.json"
+    save_schedule(make_schedule(), source)
+    real_open = storage.os.open
+
+    def remove_then_open(path, *args, **kwargs):
+        if path == source:
+            source.unlink()
+        return real_open(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "open", remove_then_open)
+        with pytest.raises(ValueError, match="origem alterada"):
+            load_schedule(source)
+    assert not source.exists()
+    assert load_schedule(source).membros == ()
+
+
+def test_snapshot_compares_compatible_stat_timestamps(tmp_path, monkeypatch):
+    """Simulate CPython Windows path/fd ctime differences on every runner."""
+    from types import SimpleNamespace
+    from escala_equipes import storage
+
+    source = tmp_path / "schedule.json"
+    original = b'{"schema_version":1,"members":[],"availability":[],"allocations":[]}\n'
+    source.write_bytes(original)
+    real_lstat, real_fstat = storage.os.lstat, storage.os.fstat
+    identity = real_lstat(source)
+    descriptor_changed = False
+
+    def simulated(info, *, descriptor):
+        # Different APIs may use different ctime semantics for the same file.
+        return SimpleNamespace(st_dev=info.st_dev, st_ino=info.st_ino,
+            st_nlink=info.st_nlink, st_size=info.st_size, st_mode=info.st_mode,
+            st_mtime_ns=info.st_mtime_ns, st_birthtime_ns=100,
+            st_ctime_ns=300 + int(descriptor_changed) if descriptor else 100)
+
+    def lstat(path, *args, **kwargs):
+        info = real_lstat(path, *args, **kwargs)
+        return simulated(info, descriptor=False) if storage.os.path.samestat(info, identity) else info
+
+    descriptor_reads = 0
+
+    def fstat(fd):
+        nonlocal descriptor_reads, descriptor_changed
+        info = real_fstat(fd)
+        if not storage.os.path.samestat(info, identity):
+            return info
+        descriptor_reads += 1
+        if descriptor_reads == 3:
+            descriptor_changed = True
+        return simulated(info, descriptor=True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "lstat", lstat)
+        patch.setattr(storage.os, "fstat", lambda fd: simulated(real_fstat(fd), descriptor=True))
+        storage.verify_schedule(source)
+        patch.setattr(storage.os, "fstat", fstat)
+        with pytest.raises(ValueError, match="origem alterada"):
+            storage.verify_schedule(source)
+    assert source.read_bytes() == original

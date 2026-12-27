@@ -39,7 +39,7 @@ flowchart TD
         planner -->|verifica conflitos| legacy
     end
     subgraph storage["Persistência local"]
-        read["Leitura limitada e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
+        read["Leitura limitada, origem conferida e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
         write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup JSON estrito validado<br/>storage.py · backup_schedule"]
@@ -265,6 +265,8 @@ estrita não grava nem bloqueia o arquivo, e não certifica permissões,
 ausência de aliases ou sucesso de uma gravação futura.
 
 A leitura, a validação e o backup recusam as constantes não padronizadas de JSON `NaN`, `Infinity` e `-Infinity`, inclusive dentro de campos de extensão. O erro não revela campos nem modifica a origem ou cria cópia.
+
+Consultas, validação e backup conferem a identidade, tamanho, links e metadados da origem antes da abertura, no descritor antes/depois da leitura e no caminho final. Alterações detectadas interrompem a operação; uma origem que desaparece durante a leitura não é uma escala vazia. A conferência não garante snapshot atômico contra escritores externos. Use diretórios confiáveis.
 
 Use `backup DESTINO` para preservar um snapshot validado sem alterar a origem
 ou sobrescrever um destino. O [guia do candidato 0.1.1](docs/CANDIDATO.md)
