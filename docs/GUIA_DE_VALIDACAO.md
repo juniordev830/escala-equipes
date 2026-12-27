@@ -39,7 +39,11 @@ As regressões de armazenamento verificam recusa de mutações com links
 físicos no catálogo ou na trava, inclusive link criado durante uma alteração
 na API, preservando os bytes e permitindo recuperação por backup. Os testes
 de pacote verificam permissões POSIX privadas (0600 ou mais restritivas),
-criação exclusiva e recusa de fontes com links físicos. A CLI extraída
+criação exclusiva e recusa de fontes com links físicos. Também provocam a
+substituição de uma fonte antes de sua abertura, a mudança de outra fonte
+já coletada e o crescimento durante a leitura, sem criar o ZIP quando a
+alteração é detectada. O teto de 2 MiB é validado inclusive no limite exato.
+A CLI extraída
 repete a recusa de edição por alias. Os testes usam somente dados fictícios.
 
 O comando `verify` usa a mesma validação do backup, sem criar destino.

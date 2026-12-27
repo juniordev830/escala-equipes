@@ -47,6 +47,13 @@ flowchart TD
         read -->|valida bytes| backup
         write -->|confere e substitui atomicamente| json
     end
+    subgraph package["Candidato interno de fontes"]
+        sources["Lista permitida de fontes e documentos"]
+        collector["Coleta limitada e rechecagem de origem<br/>tools/package_candidate.py"]
+        zip["ZIP reproduzível + manifesto SHA-256"]
+        sources -->|lê e confere| collector
+        collector -->|publica se estáveis| zip
+    end
     cli -->|consulta, prévia e verify| read
     cli -->|cadastro e alteração| write
     cli -->|cópia exclusiva| backup
@@ -58,10 +65,11 @@ flowchart TD
     classDef files fill:#FBE8D7,stroke:#A37549,color:#462E1B,rx:8px,ry:8px
     class cli terminal
     class planner,legacy rules
-    class read,write,json,backup files
+    class read,write,json,backup,sources,collector,zip files
     style ui fill:#F1F6FD,stroke:#54779D,color:#172B41,rx:12px,ry:12px
     style domain fill:#EFF8F2,stroke:#51846D,color:#183A2B,rx:12px,ry:12px
     style storage fill:#FFF6ED,stroke:#A37549,color:#462E1B,rx:12px,ry:12px
+    style package fill:#F1F6FD,stroke:#54779D,color:#172B41,rx:12px,ry:12px
 ```
 
 A [CLI](src/escala_equipes/cli.py) separa consultas e prévias das alterações.
@@ -256,6 +264,12 @@ Como faria um teste distinguir falta de pessoal habilitado de conflito de agenda
 Mantido por [João Junior](https://github.com/juniordev830).
 
 ## Candidato interno e recuperação
+
+O [coletor de fontes](tools/package_candidate.py) compara identidade e
+metadados antes e depois de cada leitura limitada a 2 MiB e confere toda
+a lista novamente antes de criar o ZIP. Alterações detectadas recusam a
+publicação; o processo não é um snapshot atômico, portanto utilize um
+checkout estável, sem edição simultânea.
 
 Use `verify` para validar um snapshot existente sem copiar, alterar ou criar
 travas: `python -m escala_equipes.cli --file copia.json verify`. O comando

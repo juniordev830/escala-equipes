@@ -17,6 +17,12 @@ Planejamento de turnos com capacidade, disponibilidade e competências. Compare 
 | [src/escala_equipes/core.py](../src/escala_equipes/core.py) | Implementação | `Turno`, `Turno.__post_init__`, `Turno.conflita`, `detectar_conflitos` |
 | [src/escala_equipes/planning.py](../src/escala_equipes/planning.py) | Implementação | `_name`, `_interval`, `Membro`, `Membro.__post_init__`, `Disponibilidade`, `Disponibilidade.__post_init__`, `Demanda`, `Demanda.__post_init__`, `Alocacao` |
 | [src/escala_equipes/storage.py](../src/escala_equipes/storage.py) | Implementação | `default_path`, `save_schedule`, `load_schedule` |
+| [tools/package_candidate.py](../tools/package_candidate.py) | Candidato interno de fontes | `build`, `_collect` |
+
+O candidato reúne apenas fontes permitidas e documentos, confirma os
+metadados durante cada leitura limitada e revalida a lista antes de criar
+o ZIP em destino novo. Não é um pacote de dados da escala nem garante
+snapshot atômico de checkout em edição.
 
 ## Configuração e referências
 
