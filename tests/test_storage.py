@@ -476,3 +476,28 @@ def test_snapshot_compares_compatible_stat_timestamps(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="origem alterada"):
             storage.verify_schedule(source)
     assert source.read_bytes() == original
+
+
+def test_reserved_writer_lock_cannot_become_a_catalog(tmp_path, capsys):
+    from escala_equipes.storage import backup_schedule
+
+    filename = tmp_path / "schedule.json"
+    save_schedule(make_schedule(), filename)
+    original = filename.read_bytes()
+    sidecar = tmp_path / ".schedule.json.lock"
+    sidecar.touch()
+    lock_identity = sidecar.stat().st_ino
+
+    with pytest.raises(ValueError, match="nome reservado"):
+        save_schedule(Escalador(), sidecar)
+    assert run(["--file", str(sidecar), "add-member", "Pessoa Sintetica"]) == 2
+    output = capsys.readouterr()
+    assert output.out == "" and "nome reservado" in output.err
+    assert str(tmp_path) not in output.err
+    assert sidecar.stat().st_ino == lock_identity and sidecar.read_bytes() == b""
+    sidecar.unlink()
+    with pytest.raises(ValueError, match="nome reservado"):
+        backup_schedule(sidecar, filename)
+    assert not sidecar.exists()
+    assert filename.read_bytes() == original
+    assert not (tmp_path / "..schedule.json.lock.lock").exists()

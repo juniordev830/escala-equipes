@@ -72,15 +72,24 @@ def _save_schedule(
     data = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode()
     if len(data) > MAX_BYTES:
         raise ValueError("arquivo de escala ultrapassa 1 MB")
+    _reject_lock_destination(target)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _publish(data, target, replace=True, before_replace=before_replace)
     return len(planner.alocacoes)
+
+
+def _reject_lock_destination(target: Path) -> None:
+    # Sidecar identity must stay stable while cooperating writers wait.
+    name = target.name.casefold().rstrip(" .")
+    if name.startswith(".") and name.endswith(".lock"):
+        raise ValueError("nome reservado para trava de gravação")
 
 
 def _publish(
     data: bytes, target: Path, *, replace: bool,
     before_replace: Callable[[], None] | None = None,
 ) -> None:
+    _reject_lock_destination(target)
     temporary = None
     try:
         with NamedTemporaryFile(
@@ -320,6 +329,7 @@ def update_schedule(
     """Apply one local read/modify/write operation under the writer lock."""
     requested = path if path is not None else default_path()
     target = requested.parent.resolve() / requested.name
+    _reject_lock_destination(target)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with _writer_lock(target):
         original = _read_optional_snapshot(target)
