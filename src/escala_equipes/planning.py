@@ -318,6 +318,43 @@ class Escalador:
             key=lambda periodo: periodo.inicio,
         ))
 
+    def janelas_livres(
+        self, nome: str, dia: date | None = None, *, semana: date | None = None,
+    ) -> tuple[tuple[datetime, datetime], ...]:
+        """Subtract assigned intervals from declared availability, without mutation.
+
+        Adjacent windows on the same date are merged. Residual intervals may
+        be shorter than the minimum assignment; these are not eligibility guarantees.
+        """
+        declaradas = self.disponibilidade_membro(nome, dia, semana=semana)
+        ocupadas: dict[date, list[Alocacao]] = {}
+        for item in self.agenda_membro(nome, dia, semana):
+            ocupadas.setdefault(item.inicio.date(), []).append(item)
+
+        unidas: list[tuple[datetime, datetime]] = []
+        for periodo in declaradas:
+            if unidas and unidas[-1][1] == periodo.inicio:
+                unidas[-1] = (unidas[-1][0], periodo.fim)
+            else:
+                unidas.append((periodo.inicio, periodo.fim))
+
+        livres: list[tuple[datetime, datetime]] = []
+        for inicio, fim in unidas:
+            cursor = inicio
+            for item in ocupadas.get(inicio.date(), ()):
+                if item.fim <= cursor:
+                    continue
+                if item.inicio >= fim:
+                    break
+                if item.inicio > cursor:
+                    livres.append((cursor, item.inicio))
+                cursor = max(cursor, item.fim)
+                if cursor >= fim:
+                    break
+            if cursor < fim:
+                livres.append((cursor, fim))
+        return tuple(livres)
+
     def conflitos(self) -> list[tuple[Turno, Turno]]:
         turnos = [
             Turno(item.pessoa, item.inicio, item.fim)

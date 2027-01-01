@@ -69,6 +69,8 @@ def parser() -> argparse.ArgumentParser:
     availability_query.add_argument("name")
     availability_query.add_argument("--totals-only", action="store_true",
                                     help="mostrar só quantidade e duração total das janelas")
+    availability_query.add_argument("--free", action="store_true",
+                                    help="descontar alocações das janelas declaradas")
     availability_period = availability_query.add_mutually_exclusive_group()
     availability_period.add_argument("--day", help="filtrar pelo dia AAAA-MM-DD")
     availability_period.add_argument("--week", help="filtrar pela semana ISO que contém AAAA-MM-DD")
@@ -93,6 +95,8 @@ def parser() -> argparse.ArgumentParser:
     list_period.add_argument("--week",
                              help="filtrar pela semana ISO que contém AAAA-MM-DD")
     listing.add_argument("--code", help="filtrar pelo código da demanda")
+    listing.add_argument("--totals-only", action="store_true",
+                         help="mostrar só quantidade e horas das alocações filtradas")
     listing.add_argument("--format", choices=("text", "json"), default="text",
                          help="formato da saída (padrão: text)")
 
@@ -117,8 +121,13 @@ def parser() -> argparse.ArgumentParser:
     summary_range = actions.add_parser("summary-range", help="resumo em JSON de até 31 dias consecutivos")
     summary_range.add_argument("start", help="dia inicial inclusive (AAAA-MM-DD)")
     summary_range.add_argument("end", help="dia final inclusive (AAAA-MM-DD)")
-    summary_range.add_argument("--only-scheduled", action="store_true",
-                               help="omitir dias sem alocações")
+    range_mode = summary_range.add_mutually_exclusive_group()
+    range_mode.add_argument("--only-scheduled", action="store_true",
+                            help="omitir dias sem alocações")
+    range_mode.add_argument("--totals-only", action="store_true",
+                            help="mostrar só totais do período, sem datas individuais")
+    range_mode.add_argument("--coverage-only", action="store_true",
+                            help="mostrar apenas cobertura temporal agregada")
     backup = actions.add_parser("backup", help="copiar snapshot validado para arquivo novo")
     backup.add_argument("destination", type=Path)
     verify = actions.add_parser("verify", help="validar snapshot existente sem criar ou alterar arquivos")
@@ -187,6 +196,14 @@ def run(argv: list[str] | None = None) -> int:
             dia = date.fromisoformat(args.day) if args.day is not None else None
             semana = date.fromisoformat(args.week) if args.week is not None else None
             alocacoes = planner.consultar_alocacoes(dia=dia, codigo=args.code, semana=semana)
+            if args.totals_only:
+                duration = sum((item.fim - item.inicio for item in alocacoes), timedelta())
+                hours = duration.total_seconds() / 3600
+                if args.format == "json":
+                    _print_json({"turnos": len(alocacoes), "horas": hours})
+                else:
+                    _print_text(f"Alocações: {len(alocacoes)} | horas: {hours:.2f}")
+                return 0
             if args.format == "json":
                 _print_json([
                     _allocation_data(item) for item in alocacoes
@@ -219,14 +236,22 @@ def run(argv: list[str] | None = None) -> int:
         elif args.command == "availability":
             selected_day = _calendar_date(args.day) if args.day is not None else None
             selected_week = _calendar_date(args.week) if args.week is not None else None
-            periods = load_schedule(args.file).disponibilidade_membro(args.name, selected_day, semana=selected_week)
+            planner = load_schedule(args.file)
+            if args.free:
+                intervals = planner.janelas_livres(args.name, selected_day, semana=selected_week)
+            else:
+                intervals = tuple(
+                    (period.inicio, period.fim)
+                    for period in planner.disponibilidade_membro(
+                        args.name, selected_day, semana=selected_week)
+                )
             if args.totals_only:
-                duration = sum((period.fim - period.inicio for period in periods), timedelta())
-                _print_json({"janelas": len(periods), "segundos": duration.total_seconds()})
+                duration = sum((end - start for start, end in intervals), timedelta())
+                _print_json({"janelas": len(intervals), "segundos": duration.total_seconds()})
                 return 0
             _print_json([
-                {"inicio": period.inicio.isoformat(), "fim": period.fim.isoformat()}
-                for period in periods
+                {"inicio": start.isoformat(), "fim": end.isoformat()}
+                for start, end in intervals
             ])
         elif args.command == "summary":
             planner = load_schedule(args.file)
@@ -249,6 +274,40 @@ def run(argv: list[str] | None = None) -> int:
             if not 1 <= end - start + 1 <= 31:
                 raise ValueError("informe um período de 1 a 31 dias, em ordem cronológica")
             planner = load_schedule(args.file)
+            if args.coverage_only:
+                items = [item for item in planner.consultar_alocacoes()
+                         if start <= item.inicio.date().toordinal() <= end]
+                allocated = sum((item.fim - item.inicio for item in items), timedelta())
+                covered = timedelta()
+                previous_end = None
+                for item in sorted(items, key=lambda item: (item.inicio, item.fim)):
+                    # Adjacent/overlapping intervals contribute only uncovered time.
+                    if previous_end is None or item.inicio >= previous_end:
+                        covered += item.fim - item.inicio
+                    elif item.fim > previous_end:
+                        covered += item.fim - previous_end
+                    previous_end = max(previous_end, item.fim) if previous_end else item.fim
+                _print_json({"dias": end - start + 1,
+                             "dias_com_turnos": len({item.inicio.date() for item in items}),
+                             "turnos": len(items),
+                             "segundos_alocados": allocated.total_seconds(),
+                             "segundos_cobertos": covered.total_seconds(),
+                             "segundos_sobrepostos": (allocated - covered).total_seconds()})
+                return 0
+            if args.totals_only:
+                # Compute duration directly rather than summing rounded daily hours.
+                items = (item for item in planner.consultar_alocacoes()
+                         if start <= item.inicio.date().toordinal() <= end)
+                days = set()
+                duration = timedelta()
+                count = 0
+                for item in items:
+                    days.add(item.inicio.date())
+                    duration += item.fim - item.inicio
+                    count += 1
+                _print_json({"dias": end - start + 1, "dias_com_turnos": len(days),
+                             "turnos": count, "segundos": duration.total_seconds()})
+                return 0
             reports = (planner.resumo(date.fromordinal(day)) for day in range(start, end + 1))
             _print_json([report for report in reports if not args.only_scheduled or report["turnos"]])
         return 0

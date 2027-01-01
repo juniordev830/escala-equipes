@@ -37,6 +37,20 @@ def test_candidate_reproducible_and_cli_extracted(tmp_path):
     cli(data, "available", "Ficticio", "2026-12-24T08:00", "2026-12-24T16:00")
     cli(data, "assign", "sample", "2026-12-24T09:00", "2026-12-24T11:00", "--skill", "qa")
     original = data.read_bytes()
+    totals = json.loads(cli(data, "list", "--totals-only", "--format", "json"))
+    assert totals == {"turnos": 1, "horas": 2.0}
+    assert json.loads(cli(data, "summary-range", "2026-12-24", "2026-12-25",
+                          "--totals-only")) == {
+        "dias": 2, "dias_com_turnos": 1, "turnos": 1, "segundos": 7200,
+    }
+    coverage = json.loads(cli(data, "summary-range", "2026-12-24", "2026-12-25",
+                              "--coverage-only"))
+    assert coverage == {"dias": 2, "dias_com_turnos": 1, "turnos": 1,
+                        "segundos_alocados": 7200, "segundos_cobertos": 7200,
+                        "segundos_sobrepostos": 0}
+    free = json.loads(cli(data, "availability", "Ficticio", "--free", "--totals-only"))
+    assert free == {"janelas": 2, "segundos": 21600.0}
+    assert data.read_bytes() == original
     cli(data, "backup", str(backup))
     entries = set(tmp_path.iterdir())
     assert cli(backup, "verify").strip() == "Escala validada; nenhum arquivo criado ou alterado."

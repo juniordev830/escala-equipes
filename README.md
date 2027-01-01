@@ -31,16 +31,16 @@ Planejador de turnos em **Python 3.10+**, com disponibilidade, competências, di
 ```mermaid
 flowchart TD
     subgraph ui["Interface de terminal"]
-        cli["Comandos e relatórios<br/>src/escala_equipes/cli.py"]
+        cli["Comandos, totais e cobertura temporal por período sem identificação<br/>src/escala_equipes/cli.py"]
     end
     subgraph domain["Regras de escala"]
-        planner["Alocação, prévia e consulta<br/>src/escala_equipes/planning.py"]
+        planner["Alocação, prévia, janelas livres e consulta<br/>src/escala_equipes/planning.py"]
         legacy["API original de conflitos<br/>src/escala_equipes/core.py"]
         planner -->|conflitos por pessoa e dia nos resumos| legacy
     end
     subgraph storage["Persistência local"]
         read["Leitura limitada, origem conferida e JSON inequívoco<br/>storage.py · load_schedule / verify_schedule (estrito opcional)"]
-        write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases na escrita<br/>storage.py · update_schedule"]
+        write["Alteração sob bloqueio e conferência de bytes<br/>Recusa aliases e nomes de trava na escrita<br/>storage.py · update_schedule"]
         json["Snapshot no disco<br/>JSON local versionado"]
         backup["Backup JSON estrito validado<br/>storage.py · backup_schedule"]
         read -->|lê| json
@@ -133,6 +133,11 @@ Se não houver janelas, ambos são zero. O arquivo permanece intacto.
 Para consultar a equipe toda em uma semana, use
 `python -m escala_equipes.cli list --week 2027-01-01`. O filtro seleciona a
 semana ISO (segunda a domingo) que contém a data, mesmo na virada do ano.
+Para compartilhar apenas quantidade de turnos e duração total do recorte,
+use `list --week 2027-01-01 --totals-only --format json`. O JSON contém
+apenas `turnos` e `horas`; nomes, códigos e horários não aparecem.
+Totais de recortes pequenos ainda podem revelar informações, e o arquivo
+original não é modificado. Sem `--format json`, a saída é textual.
 Use `--day` ou `--week`, não ambos; qualquer um pode ser combinado com
 `--code`, que ignora maiúsculas e minúsculas. A listagem não altera o
 arquivo de escala.
@@ -147,6 +152,16 @@ Em terminais que não conseguem exibir um caractere, mensagens de operações
 mostram uma sequência de escape em vez de falhar após gravar o arquivo.
 A saída JSON usa escapes válidos quando necessário e preserva os valores
 originais ao decodificar.
+
+Para conhecer as janelas livres, use
+`python -m escala_equipes.cli availability Ana --week 2027-01-01 --free`.
+A opção desconta as alocações existentes e une disponibilidades contíguas do
+mesmo dia. A saída mantém o formato JSON, com `inicio` e `fim` das janelas
+restantes, ou apenas `janelas` e `segundos` com `--totals-only`.
+Intervalos menores que 30 minutos podem aparecer: são tempo livre declarado,
+não uma garantia de elegibilidade para novas demandas (limites de horas,
+habilidades e duração mínima continuam validados na atribuição). A consulta
+não reserva horários nem modifica o JSON original.
 
 Para exportar apenas os totais, use
 `python -m escala_equipes.cli summary 2026-11-09 --format json`.
@@ -173,6 +188,28 @@ com o mesmo formato do resumo semanal e sem nomes nem códigos de demandas.
 As datas são inclusivas e o período pode ter de 1 a 31 dias.
 Acrescente `--only-scheduled` para omitir dias sem alocações sem alterar os
 campos dos outros dias. Se todo o período estiver vazio, retorna `[]`.
+
+Para compartilhar apenas totais do intervalo, use
+`summary-range 2026-12-28 2027-01-04 --totals-only`.
+Retorna um objeto JSON com `dias` (incluindo dias vazios), `dias_com_turnos`,
+`turnos` e `segundos` (soma das durações reais, sem arredondar horas por dia).
+Cada alocação é contada uma vez, pela data de início, e o arquivo não é alterado.
+Não inclui datas individuais, nomes, códigos, pessoas por dia ou conflitos;
+não combine com `--only-scheduled`. Os totais de pequenos intervalos ainda
+podem ser sensíveis; não constituem anonimização nem indicam produtividade.
+
+Para distinguir horas somadas de tempo efetivamente coberto por ao menos uma
+alocação, use `summary-range 2026-12-28 2027-01-04 --coverage-only`.
+O JSON contém `dias`, `dias_com_turnos`, `turnos`, `segundos_alocados`
+(soma de todas as durações), `segundos_cobertos` (união dos intervalos, sem
+duplicar sobreposições) e `segundos_sobrepostos` (diferença entre soma e
+união; três turnos simultâneos de uma hora acrescentam duas horas à diferença).
+Por exemplo, duas alocações simultâneas de 60 minutos dão 7200 segundos
+alocados, 3600 cobertos e 3600 sobrepostos. Lacunas entre dias não são
+contadas como cobertura. Sem nomes, códigos, datas individuais ou alteração
+do arquivo; incompatível com os outros dois modos agregados. Cobertura
+representa somente intervalos registrados, não necessidade atendida,
+disponibilidade, jornada real ou avaliação de pessoas.
 
 
 Para escolher outro local de armazenamento, acrescente `--file caminho.json` **antes** do comando. Sem a opção, os dados ficam em `~/.gx-escala/escala.json`, configurável também com a variável `GX_ESCALA_FILE`.
@@ -219,7 +256,10 @@ Ainda não definida.
 Os comandos de escrita da CLI usam uma trava por arquivo da escala. Se o
 catálogo estiver ocupado por mais de 10 segundos, tente novamente. O arquivo
 lateral de trava permanece no diretório; não o remova enquanto estiver usando
-a escala. Alterações recusam o catálogo e a trava com múltiplos links
+a escala. Nomes reservados no formato `.NOME.lock` (inclusive variações de
+maiúsculas) não podem ser destinos de gravação ou backup: substituir o
+arquivo de trava deixaria escritores concorrentes em locks distintos.
+Alterações recusam o catálogo e a trava com múltiplos links
 físicos (hard links): substituir apenas um nome deixaria uma versão antiga
 com dados de colaboradores acessível pelo outro nome. Consultas, simulações
 e backup permanecem somente leitura, inclusive para catálogos com aliases.
